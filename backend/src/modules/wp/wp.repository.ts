@@ -310,6 +310,28 @@ export class WPRepository {
     });
   }
 
+  /**
+   * Status des Jahresabschlusses, zu dem die Bilanz gehoert.
+   *
+   * BEFUND 2026-12-31 (Nachtrag 96): Die Vier-Augen-Freigabe schreibt den
+   * Bestandteil fort (`setBilanzStatus`). Nach der Einreichung darf am
+   * Bestandteil nichts mehr geaendert werden — der Status steht im PDF
+   * (`bilanz.template.ts:461`). Diese Methode liefert nur den Status; die
+   * Regel steht in `common/utils/einreichung-sperre.ts`.
+   *
+   * `null` = die Bilanz gehoert zu keinem Jahresabschluss.
+   */
+  async findJahresabschlussStatusByBilanzId(
+    bilanzId: string,
+  ): Promise<string | null> {
+    const abschluss = await this.prisma.jahresabschluss.findFirst({
+      where: { bilanzId },
+      select: { status: true },
+      orderBy: { createdAt: 'desc' },
+    });
+    return abschluss?.status ?? null;
+  }
+
   async findGuVMandantId(guvId: string): Promise<string | null> {
     const g = await this.prisma.guV.findFirst({
       where: { id: guvId },

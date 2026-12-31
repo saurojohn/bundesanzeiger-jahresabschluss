@@ -66,6 +66,13 @@ function bilanzMitStatus(status: string) {
       positionen: [],
     }),
     updateWithPositionen,
+    // BEFUND 2026-12-31: Der Service fragt seit Nachtrag 95/96 bei JEDEM
+    // Update den Status des zugehoerigen Jahresabschlusses ab. Fehlt die
+    // Methode im Mock, wirft der Service einen TypeError — und weil der
+    // Gegenprobe-Test unten die Promise nicht abgewartet hat, wurde daraus
+    // eine unbehandelte Rejection: die Spec war gruen, die CI rot, und der
+    // Test hat nichts geprueft.
+    findJahresabschlussStatusByBilanzId: vi.fn().mockResolvedValue(null),
   };
   const service = new BilanzService(repository as never, { record: vi.fn() } as never, mandantRepositoryMock());
   return { service, updateWithPositionen };
@@ -98,6 +105,7 @@ function guvMitStatus(status: string) {
       positionen: [],
     }),
     updateWithPositionen,
+    findJahresabschlussStatusByGuVId: vi.fn().mockResolvedValue(null),
   };
   const service = new GuVService(repository as never, { record: vi.fn() } as never, mandantRepositoryMock());
   return { service, updateWithPositionen };
@@ -128,6 +136,7 @@ function anhangMitStatus(status: string) {
       abschnitte: [],
     }),
     updateWithAbschnitte,
+    findJahresabschlussStatusByAnhangId: vi.fn().mockResolvedValue(null),
   };
   const service = new AnhangService(repository as never, { record: vi.fn() } as never, mandantRepositoryMock());
   return { service, updateWithAbschnitte };
@@ -165,11 +174,21 @@ describe('Verdrahtung: alle drei Bestandteile sind gegen das Zurücksetzen gesch
     );
   });
 
-  it('im Status DRAFT bleibt das Speichern normaler Inhalte moeglich', () => {
+  it('im Status DRAFT bleibt das Speichern normaler Inhalte moeglich', async () => {
     // Gegenprobe: eine Sperre, die den Bearbeitungsweg zubaut, waere ein
     // Ausfall, keine Erfuellung.
+    //
+    // BEFUND 2026-12-31: dieser Test war vorher gruen, ohne etwas zu
+    // pruefen — `expect(() => service.update(...)).not.toThrow()` wartet die
+    // Promise nicht ab. Ein Service, der sofort ablehnt (oder an einem
+    // fehlenden Mock scheitert), bestand den Test trotzdem; die Ablehnung
+    // tauchte als unbehandelte Rejection auf und machte die CI rot, ohne
+    // dass ein Test scheiterte. Jetzt wird abgewartet und der Schreibvorgang
+    // geprueft.
     const { service, updateWithPositionen } = bilanzMitStatus('DRAFT');
-    expect(() => service.update(ID, MANDANT, { hinweise: 'Notiz' }, admin, ctx)).not.toThrow();
-    expect(updateWithPositionen).toBeDefined();
+    await expect(
+      service.update(ID, MANDANT, { hinweise: 'Notiz' }, admin, ctx),
+    ).resolves.toBeDefined();
+    expect(updateWithPositionen).toHaveBeenCalledTimes(1);
   });
 });

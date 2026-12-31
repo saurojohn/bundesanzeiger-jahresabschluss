@@ -28,10 +28,7 @@ import {
   assertFreigabemarkerUnveraendert,
   assertKeinZuruecksetzenInBearbeitung,
 } from '../../../common/utils/status-transition';
-import {
-  eingereichtSperrtext,
-  istEingereicht,
-} from '../../../common/utils/einreichung-sperre';
+import { assertNichtEingereicht } from '../../../common/utils/einreichung-sperre';
 import { assertMandantNichtArchiviert } from '../../../common/utils/mandant-archivierung';
 import { MandantRepository } from '../../../common/repositories/mandant.repository';
 import { assertMandantAccess } from '../../../common/utils/mandant-zugriff';
@@ -331,9 +328,11 @@ export class AnhangService {
       );
     }
 
-    // BEFUND 2026-10-24 (Nachtrag 95): Nach der EINREICHUNG beim
-    // Bundesanzeiger (SUBMITTED) bzw. nach der Veroeffentlichung
-    // (PUBLISHED) war der Anhang-Inhalt weiterhin aenderbar.
+    // BEFUND 2026-10-24 (Nachtrag 95), verschaerft 2026-12-31 (Nachtrag 96):
+    // Nach der EINREICHUNG beim Bundesanzeiger (SUBMITTED) bzw. nach der
+    // Veroeffentlichung (PUBLISHED) wird der Anhang nicht mehr
+    // fortgeschrieben — kein Feld, auch nicht der Status (er steht im PDF,
+    // `anhang.template.ts:115`).
     //
     // GEMESSEN an der laufenden API (Abschluss SUBMITTED, Bestellnummer
     // MESS-…):
@@ -351,18 +350,12 @@ export class AnhangService {
     // DERSELBE Weg bleibt offen: nach der SIGNATUR (SIGNED) ist die
     // Aenderung erlaubt — das ist der dokumentierte Korrekturvorgang
     // (Entscheidung der Fachverantwortlichen vom 2026-10-14).
-    const abschlussStatus =
-      await this.anhangRepository.findJahresabschlussStatusByAnhangId(id);
-    const eingereicht = istEingereicht(abschlussStatus);
-    if (
-      eingereicht &&
-      (dto.bilanzierungsMethoden !== undefined ||
-        dto.bewertungsMethoden !== undefined ||
-        dto.sonstigePflichtangaben !== undefined ||
-        dto.abschnitte !== undefined)
-    ) {
-      throw new ConflictException(eingereichtSperrtext(abschlussStatus!));
-    }
+    //
+    // Die Regel steht in `common/utils/einreichung-sperre.ts`; hier wird nur
+    // der Status des zugehoerigen Jahresabschlusses geholt.
+    assertNichtEingereicht(
+      await this.anhangRepository.findJahresabschlussStatusByAnhangId(id),
+    );
 
     const updated = await this.anhangRepository.updateWithAbschnitte(id, mandantId, {
       status: dto.status ?? undefined,

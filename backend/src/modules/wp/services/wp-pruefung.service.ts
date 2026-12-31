@@ -17,6 +17,7 @@ import type {
 import { WPRepository } from '../wp.repository';
 import { IdwPruefungService } from './idw-pruefung.service';
 import { assertMandantNichtArchiviert } from '../../../common/utils/mandant-archivierung';
+import { assertNichtEingereicht } from '../../../common/utils/einreichung-sperre';
 import { assertMandantAccess } from '../../../common/utils/mandant-zugriff';
 import { assertRolleAufMandant } from '../../../common/utils/mandant-rolle';
 
@@ -197,6 +198,27 @@ export class WPPruefungService {
           'Freigabe vornehmen lassen.',
       );
     }
+    // BEFUND 2026-12-31 (Nachtrag 96): Die FREIGABE schreibt den Bestandteil
+    // fort (`setBilanzStatus` -> Bilanz.status = APPROVED). Nach der
+    // Einreichung wird am Bestandteil nichts mehr geaendert — der Status
+    // steht im signierten und eingereichten PDF (`bilanz.template.ts:461`).
+    //
+    // GEMESSEN (Abschluss SUBMITTED):
+    //     POST /api/wp/pruefungen                -> HTTP 201
+    //     POST /api/wp/pruefungen/<id>/finalize  -> HTTP 200
+    // Die Pruefung darf weiterhin angelegt und dokumentiert werden (Audit-
+    // Aufzeichnung, § 147 AO) — nur die Freigabe, die den Bestandteil
+    // veraendert, ist gesperrt. Deshalb steht die Pruefung hier VOR dem
+    // Schreiben des Pruefungsabschlusses: sonst waere der Datensatz bereits
+    // auf APPROVED gesetzt, wenn der Status-Schreibvorgang abgelehnt wird.
+    if (args.status === 'APPROVED') {
+      assertNichtEingereicht(
+        await this.wpRepository.findJahresabschlussStatusByBilanzId(
+          existing.bilanzId,
+        ),
+      );
+    }
+
     const updated = await this.wpRepository.finalizePruefungsAbschluss({
       id: pruefungId,
       status: args.status,

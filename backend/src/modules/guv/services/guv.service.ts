@@ -34,10 +34,7 @@ import {
   assertFreigabemarkerUnveraendert,
   assertKeinZuruecksetzenInBearbeitung,
 } from '../../../common/utils/status-transition';
-import {
-  eingereichtSperrtext,
-  istEingereicht,
-} from '../../../common/utils/einreichung-sperre';
+import { assertNichtEingereicht } from '../../../common/utils/einreichung-sperre';
 import { assertMandantNichtArchiviert } from '../../../common/utils/mandant-archivierung';
 import { MandantRepository } from '../../../common/repositories/mandant.repository';
 import { assertMandantAccess } from '../../../common/utils/mandant-zugriff';
@@ -293,18 +290,18 @@ export class GuVService {
       );
     }
 
-    // BEFUND 2026-10-24 (Nachtrag 95): Nach der Einreichung beim
-    // Bundesanzeiger wird der Datenbestand nicht mehr fortgeschrieben —
-    // die `hinweise` der GuV stehen im PDF und waren auch danach
-    // aenderbar (siehe die Begruendung im Bilanz-Service).
-    const abschlussStatus =
-      await this.guvRepository.findJahresabschlussStatusByGuVId(id);
-    if (
-      istEingereicht(abschlussStatus) &&
-      (dto.positionen !== undefined || dto.hinweise !== undefined)
-    ) {
-      throw new ConflictException(eingereichtSperrtext(abschlussStatus!));
-    }
+    // BEFUND 2026-10-24 (Nachtrag 95), verschaerft 2026-12-31 (Nachtrag 96):
+    // Nach der Einreichung wird die GuV nicht mehr fortgeschrieben — kein
+    // Feld, auch nicht `verfahren` und nicht der Status. Beide stehen im
+    // PDF (`guv.template.ts:54/78/178`), `verfahren` entscheidet zusaetzlich
+    // die XBRL-Konzepte (`mapping-engine.ts`).
+    //
+    // GEMESSEN (Abschluss SUBMITTED): PATCH { verfahren: 'UKV' } -> HTTP 200,
+    // PATCH { status: 'ARCHIVED' } -> HTTP 200; Re-Signatur -> HTTP 409.
+    // Die Regel steht in `common/utils/einreichung-sperre.ts`.
+    assertNichtEingereicht(
+      await this.guvRepository.findJahresabschlussStatusByGuVId(id),
+    );
 
     // Re-berechne Jahresergebnis wenn Positionen sich ändern.
     //

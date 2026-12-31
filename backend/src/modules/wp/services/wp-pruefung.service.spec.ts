@@ -68,6 +68,10 @@ describe('WP-Freigabe: Vier-Augen-Prinzip wird ERZWUNGEN', () => {
       findBilanzMandantId: vi.fn().mockResolvedValue(MANDANT),
       finalizePruefungsAbschluss: vi.fn().mockResolvedValue({}),
       setBilanzStatus: vi.fn().mockResolvedValue({}),
+      // BEFUND 2026-12-31 (Nachtrag 96): Die Freigabe fragt seitdem den
+      // Status des Jahresabschlusses ab. Fehlt die Methode im Mock, bricht
+      // der Test mit einem TypeError ab statt am Verhalten.
+      findJahresabschlussStatusByBilanzId: vi.fn().mockResolvedValue(null),
     };
     const audit = { record: vi.fn().mockResolvedValue(undefined) };
     const service = new WPPruefungService(
@@ -167,6 +171,7 @@ describe('WP-Freigabe: Vier-Augen-Prinzip wird ERZWUNGEN', () => {
       findBilanzMandantId: vi.fn().mockResolvedValue(MANDANT),
       finalizePruefungsAbschluss: vi.fn(),
       setBilanzStatus: vi.fn(),
+      findJahresabschlussStatusByBilanzId: vi.fn().mockResolvedValue(null),
     };
     const service = new WPPruefungService(repository as never, {} as never, {
       record: vi.fn(),

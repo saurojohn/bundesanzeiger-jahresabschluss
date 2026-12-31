@@ -33,10 +33,7 @@ import {
   assertFreigabemarkerUnveraendert,
   assertKeinZuruecksetzenInBearbeitung,
 } from '../../../common/utils/status-transition';
-import {
-  eingereichtSperrtext,
-  istEingereicht,
-} from '../../../common/utils/einreichung-sperre';
+import { assertNichtEingereicht } from '../../../common/utils/einreichung-sperre';
 import { assertMandantNichtArchiviert } from '../../../common/utils/mandant-archivierung';
 import { MandantRepository } from '../../../common/repositories/mandant.repository';
 import { assertMandantAccess } from '../../../common/utils/mandant-zugriff';
@@ -331,26 +328,22 @@ export class BilanzService {
       );
     }
 
-    // BEFUND 2026-10-24 (Nachtrag 95): Nach der Einreichung beim
-    // Bundesanzeiger (SUBMITTED) bzw. der Veroeffentlichung (PUBLISHED)
-    // wird der Datenbestand nicht mehr fortgeschrieben. Die `hinweise`
-    // stehen im PDF (`bilanz.template.ts`) und waren — anders als die
-    // Positionen — auch nach der Einreichung aenderbar. Eine Aenderung
-    // konnte nie nachgezogen werden (eine erneute Signatur ist fuer einen
-    // eingereichten Abschluss gesperrt, Nachtrag 78) — der Datenbestand
-    // waere dauerhaft vom eingereichten Dokument abgewichen.
+    // BEFUND 2026-10-24 (Nachtrag 95), verschaerft 2026-12-31 (Nachtrag 96):
+    // Nach der Einreichung beim Bundesanzeiger (SUBMITTED) bzw. der
+    // Veroeffentlichung (PUBLISHED) wird der Bestandteil nicht mehr
+    // fortgeschrieben — kein Feld, auch nicht der Status (er steht im PDF,
+    // `bilanz.template.ts:461`).
+    //
+    // Die Regel steht in `common/utils/einreichung-sperre.ts`; hier wird nur
+    // der Status des zugehoerigen Jahresabschlusses geholt. Eine Feldliste
+    // gab es frueher hier — sie war die Luecke (Nachtrag 96).
     //
     // BIS ZUR Einreichung bleibt der Korrekturvorgang offen (Entscheidung
     // der Fachverantwortlichen vom 2026-10-14: das Signieren sperrt nicht
     // gegen Aenderung).
-    const abschlussStatus =
-      await this.bilanzRepository.findJahresabschlussStatusByBilanzId(id);
-    if (
-      istEingereicht(abschlussStatus) &&
-      (dto.positionen !== undefined || dto.hinweise !== undefined)
-    ) {
-      throw new ConflictException(eingereichtSperrtext(abschlussStatus!));
-    }
+    assertNichtEingereicht(
+      await this.bilanzRepository.findJahresabschlussStatusByBilanzId(id),
+    );
 
     const updated = await this.bilanzRepository.updateWithPositionen(
       id,

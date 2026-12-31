@@ -119,6 +119,7 @@ Was die Anwendung leistet: Sie protokolliert, **was draußen passiert ist.**
 | 4.3 | Ohne Signatur gibt es keine Einreichung (409). Ohne signiertes PDF im WORM ebenso | `abschluss.service.ts` |
 | 4.4 | Ein `BanzSubmission`-Beleg entsteht: Kanal, Nutzlast (das signierte PDF), SHA-256 der Nutzlast, Bestellnummer, Zeitstempel | `banz_submission` |
 | 4.5 | Der Übergang steht im Audit-Trail | `abschluss.service.ts` — `auditService.record(...)` |
+| 4.6 | **Ab der Einreichung ist der Bestand eingefroren**: an Bilanz, GuV und Anhang wird kein Schreibvorgang mehr angenommen — kein Feld, auch nicht der Status (er steht im PDF), und auch nicht durch die Vier-Augen-Freigabe des Wirtschaftsprüfers (409). Vor der Einreichung bleibt der Korrekturvorgang offen: nach der Signatur darf geändert und neu signiert werden | `common/utils/einreichung-sperre.ts` — `assertNichtEingereicht()` |
 
 ### 4.5 Veröffentlichung (`SUBMITTED` → `PUBLISHED`)
 
@@ -215,7 +216,7 @@ Alter über der Schwelle (60 s) bedeutet, dass die Kette steht.
 | Backup & Restore | `docs/DISASTER-RECOVERY.md` — RPO/RTO je Datenbereich, Snapshot- und Replica-Strategie |
 | Geheimnisse | Hetzner Cloud-Secrets / Vault, 3-2-1-Backup |
 | WORM-Archiv | Object-Lock COMPLIANCE im Bucket; das Archiv selbst ist **append-only** |
-| Restore-Test | **noch nicht automatisiert** — siehe [9](#9-offene-punkte), TODO-8.6 |
+| Restore-Test | **automatisiert**, monatlich als eigener Workflow („Restore-Test (monatlich)"): Dump → Restore → Prüfung (vollständiges Schema, Zeilenzahlen, Audit-Hash-Kette im wiederhergestellten Bestand, WORM-Aufbewahrungs-Audit). `backend/scripts/restore-test.sh` prüft zusätzlich, dass die Version des `pg_dump` zur Server-Version passt |
 
 ## 9. Offene Punkte
 
@@ -230,7 +231,7 @@ Beauftragten zu beantworten, bevor das Dokument freigegeben wird.
 | 4 | **Korrekturen nach der Signatur** | Die Software erzeugt bewusst keine Sperre, sondern weist „ABWEICHEND" aus; die alte Signatur bleibt im WORM. Ob eine erneute Signatur Pflicht ist, ist eine Fachfestlegung |
 | 5 | **Verantwortlicher für die Freigabe von Abweichungen** | Der Saldoabgleich lässt sich mit Begründung freigeben. Wer darf das, und wie wird es intern geprüft? |
 | 6 | **Längere Aufbewahrungsfristen** | Die Software setzt 10 Jahre (§ 147 AO). Berufshaftung kann längere Fristen verlangen — das ist eine Kanzlei-Entscheidung |
-| 7 | **Automatisierter Restore-Test** | TODO-8.6 — ist bis zum Produktivbetrieb zu bauen; die Beschreibung im DR-Plan ist derzeit die einzige Grundlage |
+| 7 | **Produktions-Backup** | Der monatliche Restore-Test belegt die **Prozedur** (Dump → Restore → Prüfung) an einem Testbestand. Dass das *Produktions*-Backup existiert und brauchbar ist, kann nur der Produktionslauf belegen (Hetzner-Snapshot, DR-Plan Abschnitt 4) — das ist eine Betriebsaufgabe, keine Softwarefrage |
 | 8 | **Pilot-Betriebsfähigkeit des TSA** | Im Mock-Modus trägt jede Signatur eine sichtbare Warnung. Für den Pilot ist ein echter Zeitstempeldienst erforderlich |
 
 ## 10. Mitgeltende Unterlagen

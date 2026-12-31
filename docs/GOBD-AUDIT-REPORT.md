@@ -9751,6 +9751,92 @@ Test scheitert — die Fehlermeldung steht dann in keiner Testausgabe.
 
 ---
 
+### Nachtrag 2026-12-31 (Nachtrag 97): Der monatliche Restore-Test stand seit zwei Monaten auf rot
+
+**Befund.** Der Workflow „Restore-Test (monatlich)" war am 2026-12-01
+**und** am 2026-11-01 fehlgeschlagen — beide Male mit derselben Meldung:
+
+```
+ERROR:  unrecognized configuration parameter "transaction_timeout"
+```
+
+Die Meldung sieht nach einem Datenbank-Problem aus. Sie ist es nicht.
+
+**Ursache (gemessen im CI-Log des Laufs 46725809318).** Der Job
+installiert den PostgreSQL-Client:
+
+```yaml
+sudo apt-get install -y postgresql-client
+```
+
+Auf dem aktuellen Runner-Image ist das **PostgreSQL 18.7** — der Server im
+Job ist **PostgreSQL 16** (`postgres:16-alpine`). Ein Dump aus PG 18
+enthält in der Kopfzeile `SET transaction_timeout = 0;` (Parameter seit
+PG 17). Der Restore in den PG-16-Server lehnt ihn ab — der Test bricht
+also **nach** dem Dump ab, ohne dass etwas wiederhergestellt wurde. Zwei
+Monate lang war damit der Nachweis der Aufbewahrungsfähigkeit **nicht**
+gebracht, und niemand hatte es gesehen.
+
+**Behoben.** An **beiden** Stellen, die es braucht:
+
+1. `.github/workflows/restore-test.yml`: der Client wird in der Version
+   installiert, die zum Server passt (`postgresql-client-16`), und
+   `/usr/lib/postgresql/16/bin` wird **zuerst** in den PATH gelegt. Ein
+   eigener Schritt prüft die Version und bricht mit einer klaren Meldung
+   ab, wenn ein Imagewechsel die Annahme wieder aufhebt.
+2. `backend/scripts/restore-test.sh`: **Prüfung 0** vergleicht die
+   Hauptversion von `pg_dump` mit der des Servers und bricht mit Exit 3
+   ab, wenn sie nicht übereinstimmen — mit der Begründung und der
+   Abhilfe im Text. Das Skript ist der portable Teil und läuft auch lokal;
+   dort ist derselbe Fehler genauso tödlich.
+
+**Negativprobe.** Lokal mit simuliertem PG-18-Client (Server bleibt 16):
+
+```
+>>> Pruefung 0: Version von pg_dump und Server …
+FEHLER pg_dump 18.7 passt nicht zum PostgreSQL-Server 16.
+FEHLER Ein Dump einer neueren Client-Version enthaelt 'SET transaction_timeout',
+       das der Server nicht kennt — der Restore bricht dann mit
+       'unrecognized configuration parameter' ab.
+FEHLER Installiere den Client zur Server-Version (z. B. postgresql-client-16) …
+Exit 3
+```
+
+**Positivprobe (CI-nah, lokal).** Mit dem PG-16-Client des Containers:
+
+```
+OK  pg_dump 16.14 passt zum PostgreSQL-Server 16
+OK  Dump erstellt (485059 Bytes)
+OK  Restore abgeschlossen
+OK  alle Migrationen angewendet
+OK  alle Zeilenzahlen stimmen (28 Tabellen)
+OK  das Backend laeuft gegen die Ziel-Datenbank
+OK  die Kette ist intakt — {"status":"OK","entriesChecked":213,…}
+OK  der WORM-Audit ist gruen
+ERGEBNIS: OK
+```
+
+**Merksatz:** Ein Werkzeug, das „irgendwann" installiert wird, hält keine
+Zusage. `postgresql-client` war eine Annahme über das Image — und das
+Image hat sich geändert, ohne dass die Pipeline es gemerkt hat. Ein
+Werkzeug, dessen Version zum Ziel passen muss, gehört **geprüft**.
+
+**Merksatz:** Ein monatlicher Test, der zwei Monate lang rot ist, wird
+niemand bemerken — wenn er nur im Reiter „Actions" existiert. Der
+Restore-Test ist deshalb ein eigener Workflow mit eigenem Zeitplan; er
+gehört aber in die **tägliche** Sicht: die CI meldet ihn nicht.
+
+#### Verifikation (Nachtrag 97)
+
+| Prüfung | Ergebnis |
+|---|---|
+| Versionswächter (`restore-test.sh`, Pruefung 0) | Negativprobe: Exit 3 mit klarer Meldung (Client 18 / Server 16) |
+| Restore-Test lokal, CI-nah (Dump → Restore → Hash-Kette → WORM) | **OK** — 28 Tabellen, 213 Audit-Einträge, Kette intakt, WORM grün |
+| `npm run typecheck` / `npx eslint src --max-warnings 0` | 0 Fehler / 0 Warnungen |
+| `npx vitest run` | **986/990** (0 Fehlschläge) |
+| `npx playwright test` | **80/80** |
+
+
 ---
 
 ## 9. Externe Audit-Empfehlung

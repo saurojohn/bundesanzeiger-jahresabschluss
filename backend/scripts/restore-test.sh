@@ -107,6 +107,45 @@ echo "Ziel:   ${TARGET_DATABASE_URL%%\?*}"
 echo ""
 
 # ----------------------------------------------------------------------------
+# 0) Passen Client und Server zusammen?
+#
+# BEFUND 2026-12-31: Der monatliche Restore-Test schlug am 2026-11-01 und
+# am 2026-12-01 mit derselben Meldung fehl:
+#
+#     ERROR:  unrecognized configuration parameter "transaction_timeout"
+#
+# Ursache: Der CI-Runner installierte `postgresql-client` — das ist auf dem
+# aktuellen Image PostgreSQL **18** —, der Server im Job ist PostgreSQL
+# **16**. Ein Dump aus PG 18 enthaelt in der Kopfzeile
+# `SET transaction_timeout = 0;` (Parameter seit PG 17). Der Restore in den
+# PG-16-Server lehnt ihn ab — der Test bricht also **nach** dem Dump ab,
+# ohne dass etwas wiederhergestellt wurde.
+#
+# Ein neuerer Client ist fuer den Dump zwar zulaessig, fuer den **Restore in
+# denselben Server** aber nicht. Deshalb: Client-Hauptversion muss zur
+# Server-Hauptversion passen.
+#
+# Ohne diese Pruefung meldet der Fehler nur "unrecognized configuration
+# parameter" — er sieht nach einem Datenbank-Problem aus und nicht nach
+# einem Werkzeug-Problem. Genau so hat es zwei Monate lang ausgesehen.
+# ----------------------------------------------------------------------------
+log_info "Pruefung 0: Version von pg_dump und Server …"
+CLIENT_VERSION="$(run_pg pg_dump --version 2>/dev/null | grep -oE '[0-9]+(\.[0-9]+)?' | head -1)"
+SERVER_VERSION="$(run_pg psql "$(pg_url "${SOURCE_DATABASE_URL}")" -t -A -c 'SHOW server_version;' 2>/dev/null | tr -d ' ' | grep -oE '^[0-9]+' | head -1)"
+if [ -z "${CLIENT_VERSION}" ] || [ -z "${SERVER_VERSION}" ]; then
+  log_fail "Die Versionen sind nicht ermittelbar (Client: '${CLIENT_VERSION:-unbekannt}', Server: '${SERVER_VERSION:-unbekannt}')"
+  exit 3
+fi
+CLIENT_MAJOR="${CLIENT_VERSION%%.*}"
+if [ "${CLIENT_MAJOR}" != "${SERVER_VERSION}" ]; then
+  log_fail "pg_dump ${CLIENT_VERSION} passt nicht zum PostgreSQL-Server ${SERVER_VERSION}."
+  log_fail "Ein Dump einer neueren Client-Version enthaelt 'SET transaction_timeout', das der Server nicht kennt — der Restore bricht dann mit 'unrecognized configuration parameter' ab."
+  log_fail "Installiere den Client zur Server-Version (z. B. postgresql-client-${SERVER_VERSION}) und setze sein bin-Verzeichnis an den Anfang von PATH."
+  exit 3
+fi
+log_ok "pg_dump ${CLIENT_VERSION} passt zum PostgreSQL-Server ${SERVER_VERSION}"
+
+# ----------------------------------------------------------------------------
 # 1) Dump und Restore
 # ----------------------------------------------------------------------------
 log_info "Dump der Quelle …"

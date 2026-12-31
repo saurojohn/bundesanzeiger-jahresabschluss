@@ -103,18 +103,42 @@ jobs:
           cache: npm
           cache-dependency-path: backend/package-lock.json
 
-      # Der PostgreSQL-Client wird **explizit** installiert.
+      # Der PostgreSQL-Client wird **explizit** installiert — und in der
+      # Version, die zum Server passt.
       #
       # BEFUND 2026-10-20: Der Runner bringt ihn mit, aber das ist eine
       # Annahme ueber ein Image, das sich ohne Vorwarnung aendern kann.
       # Ein fehlender `pg_dump` wuerde den Job mit einer Meldung beenden,
       # die wie ein Datenbank-Problem aussieht — nicht wie ein fehlendes
       # Werkzeug.
+      #
+      # BEFUND 2026-12-31: `postgresql-client` ohne Versionsangabe ist auf
+      # dem aktuellen Image PostgreSQL **18** — der Server im Job ist
+      # PostgreSQL **16**. Der Dump aus PG 18 enthaelt in der Kopfzeile
+      # `SET transaction_timeout = 0;` (Parameter seit PG 17); der Restore in
+      # den PG-16-Server lehnt ihn ab. Der monatliche Restore-Test stand
+      # darum am 2026-11-01 **und** am 2026-12-01 auf rot:
+      #
+      #     ERROR:  unrecognized configuration parameter "transaction_timeout"
+      #
+      # Deshalb wird die passende Version installiert und **zuerst** in den
+      # PATH gelegt. `restore-test.sh` prueft die Version zusaetzlich
+      # selbst (Pruefung 0) und bricht mit einer klaren Meldung ab, falls
+      # ein Imagewechsel die Annahme wieder aufhebt.
       - name: PostgreSQL-Client installieren
         run: |
           sudo apt-get update
-          sudo apt-get install -y postgresql-client
+          sudo apt-get install -y postgresql-client-16
+          echo "/usr/lib/postgresql/16/bin" >> "$GITHUB_PATH"
+          /usr/lib/postgresql/16/bin/pg_dump --version
+          /usr/lib/postgresql/16/bin/psql --version
+
+      - name: Client-Version pruefen
+        run: |
           pg_dump --version
+          psql --version
+          pg_dump --version | grep -qE '\(PostgreSQL\) 16\.' \
+            || { echo "::error::pg_dump ist nicht die Version 16 — der Restore-Test wuerde mit 'unrecognized configuration parameter' abbrechen"; exit 1; }
 
       - name: Abhaengigkeiten installieren
         working-directory: backend

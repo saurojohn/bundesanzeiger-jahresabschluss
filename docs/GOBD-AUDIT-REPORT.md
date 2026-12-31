@@ -9897,8 +9897,9 @@ kennt.
 | Prüfung | Ergebnis |
 |---|---|
 | `npm run typecheck` / `npx eslint src --max-warnings 0` | 0 Fehler / 0 Warnungen |
-| `npx vitest run` | siehe Abschlusslauf unten |
-| `npx playwright test` | siehe Abschlusslauf unten |
+| `npx vitest run` | **988/992** (132 Dateien, 4 übersprungen, 0 Fehlschläge) |
+| `npx playwright test` | **80/80** |
+| `npx tsc --noEmit` (Frontend) | 0 Fehler |
 | Negativprobe Unit (alter Code) | 2 rot — `expected function to throw an error` |
 | Negativprobe e2e (alter Code) | 1 rot — `expected 201 to be 400` |
 | Gegenprobe 1 % / 60 % | 1010 / 1600 EUR (Konzern-Bilanz `B.IV.`) |

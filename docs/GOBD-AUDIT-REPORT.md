@@ -9630,6 +9630,129 @@ beim Bundesanzeiger liegt.
 
 ---
 
+### Nachtrag 2026-12-31 (Nachtrag 96): Nach der Einreichung war der Bestand weiterhin beschreibbar — drei Wege, eine Regel
+
+**Ausgangslage.** Nachtrag 95 hatte den Bestand nach der Einreichung
+eingefroren — aber als **Feldliste in jedem Service**
+(`dto.positionen !== undefined || dto.hinweise !== undefined`). Eine
+Feldliste kann man vergessen. Und: nur der Anhang hatte dafür einen
+Test. Bilanz und GuV hatten keinen.
+
+**Gemessen an der laufenden API** (Jahresabschluss `SUBMITTED`,
+Bestellnummer gesetzt, Vier-Augen-Nachweis und qeS-Signatur vorhanden):
+
+| Request | Antwort | Wirkung in der Datenbank |
+|---|---|---|
+| `PATCH /api/guv/<id>` `{ verfahren: 'UKV' }` | **200** | `verfahren`: `GKV` → `UKV` |
+| `PATCH /api/guv/<id>` `{ status: 'ARCHIVED' }` | **200** | `status`: `VALIDATED` → `ARCHIVED` |
+| `POST /api/wp/pruefungen` + `…/finalize` (`APPROVED`) | **201 / 200** | neue Vier-Augen-Freigabe, `setBilanzStatus` |
+| `POST /api/signatur/sign-abschluss` (erneut) | 409 | — |
+
+**Warum das ein Loch ist.** Das eingereichte Dokument liegt beim
+Bundesanzeiger und ist die Fassung (§ 147 AO). Beide geänderten Felder
+stehen in diesem Dokument:
+
+- `verfahren` wird im GuV-PDF (`guv.template.ts:54/78`) und im
+  Abschluss-PDF (`abschluss.template.ts:304`) gedruckt
+  („Verfahren: Gesamtkostenverfahren (§ 275 Abs. 2 HGB)") und entscheidet
+  die XBRL-Konzepte (`mapping-engine.ts: guvKonzepte(verfahren)`).
+- `status` wird in allen drei PDF-Vorlagen gedruckt
+  (`bilanz.template.ts:461`, `guv.template.ts:178`,
+  `anhang.template.ts:115`).
+
+Und die Abweichung war **nicht korrigierbar**: eine erneute Signatur ist
+für einen eingereichten Abschluss gesperrt (Nachtrag 78), der
+Einreichungsweg setzt `SIGNED` voraus. Die Anwendung nahm also eine
+Änderung an, die sie selbst nicht mehr verarbeiten konnte.
+
+**Die Regel.** Sie lautet jetzt nicht mehr „diese Felder sind gesperrt",
+sondern: **nach der Einreichung wird am Bestandteil nichts mehr
+geändert** — kein Feld, auch nicht der Status. Eine Feldliste kann man
+vergessen, „kein Schreibvorgang" nicht.
+
+- `common/utils/einreichung-sperre.ts` ist die **eine** Stelle: welche
+  Abschluss-Status einfrieren (`SUBMITTED`, `PUBLISHED`), was der Nutzer
+  liest, und `assertNichtEingereicht()`.
+- Vier Aufrufer, keine eigene Logik: `BilanzService.update`,
+  `GuVService.update`, `AnhangService.update` und
+  `WPPruefungService.finalizePruefung` (die Freigabe schreibt
+  `Bilanz.status`). Die WP-Prüfung darf weiterhin **angelegt** und
+  **abgelehnt** werden — das ist eine Audit-Aufzeichnung, kein
+  Schreibvorgang am Bestandteil. Die Sperre steht deshalb **vor** dem
+  Schreiben des Prüfungsabschlusses: sonst wäre der Datensatz auf
+  `APPROVED` gesetzt, während der Bestandteil abgelehnt wird.
+- Ein Wächter prüft, dass alle vier Pfade `assertNichtEingereicht`
+  aufrufen **und** dass die Regel selbst kein DTO-Feld mehr prüft.
+
+**Bewusst offen** (unverändert gegenüber Nachtrag 95): bis zur
+Einreichung bleibt der Korrekturvorgang offen — nach `SIGNED` darf
+geändert und neu signiert werden (Entscheidung der Fachverantwortlichen
+vom 2026-10-14).
+
+**Negativprobe.**
+
+- `einreichung-sperre.verkabelung.spec.ts` (13 Tests) gegen den alten
+  Code: **7 rot**, alle mit `promise resolved … instead of rejecting` —
+  der alte Code hat geschrieben. Kein Test scheiterte an einem
+  fehlenden Mock oder einem TypeError.
+- `einreichung-bestand-eingefroren.e2e.spec.ts` (5 Tests) gegen den
+  alten Code am laufenden Backend: **3 rot**, alle mit
+  `expected 200 to be 409`. Die beiden übrigen (Bilanz-/Anhang-`hinweise`
+  aus Nachtrag 95 und die Gegenprobe) blieben grün.
+
+**Nebenbefund 1 — die CI war seit `552e985` rot, ohne dass ein Test
+scheiterte.** Der Lauf meldete `968 passed | 4 skipped`, dazu
+`Errors 1 error` und Exit-Code 1: eine **unbehandelte Rejection** aus
+`status-transition.verkabelung.spec.ts`. Ursache waren zwei Dinge
+gleichzeitig:
+
+1. Der Repository-Mock kannte die neue Methode
+   `findJahresabschlussStatusByBilanzId` nicht → `TypeError`.
+2. Die Gegenprobe „im Status DRAFT bleibt das Speichern normaler Inhalte
+   möglich" wartete die Promise **nicht ab**
+   (`expect(() => service.update(...)).not.toThrow()`). Ein solcher Test
+   ist grün, egal was der Service tut — er prüfte nichts.
+
+Behoben: der Mock kennt die Methode, und die Gegenprobe wartet ab und
+prüft, dass **genau ein** Schreibvorgang stattfand. Lokal reproduziert
+(Exit-Code 1, `Errors 1 error`), nach dem Fix Exit-Code 0.
+
+**Nebenbefund 2 — die CRL-Testartefakte laufen nach 30 Tagen ab.** Die
+CRLs aus `scripts-gen-test-crl.sh` gelten 30 Tage
+(`default_crl_days = 30`); in der CI werden sie bei jedem Lauf neu
+erzeugt, lokal nicht. Am 2026-12-31 waren die Artefakte vom 2026-10-01
+abgelaufen, und `crl-checker.spec.ts` scheiterte an zwei Assertions
+(`expected false to be true`), ohne dass ein Test die Ursache nannte —
+die Prüfung meldet eine abgelaufene CRL korrekt als UNBEKANNT
+(fail-closed). `beforeAll` prüft jetzt `nextUpdate` und bricht mit einer
+klaren Meldung ab (Negativprobe: zurückdatierte CRL → klare Meldung,
+11 Tests übersprungen, keine roten Assertions).
+
+**Merksatz:** Eine Sperre, die Felder aufzählt, ist eine Einladung, das
+nächste Feld zu vergessen. Zähle nicht, was gesperrt ist — sperre den
+Schreibvorgang.
+
+**Merksatz:** Ein grüner Test, der die Promise nicht abwartet, ist kein
+Test. Und eine unbehandelte Rejection macht die CI rot, ohne dass ein
+Test scheitert — die Fehlermeldung steht dann in keiner Testausgabe.
+
+#### Verifikation (Nachtrag 96)
+
+| Prüfung | Ergebnis |
+|---|---|
+| `npm run typecheck` (src + e2e + prisma + Tools) | 0 Fehler |
+| `npx eslint src --max-warnings 0` | 0 Warnungen |
+| `npx vitest run` | **986/990** (132 Dateien, 4 übersprungen, 0 Fehlschläge) |
+| `npx playwright test` | **80/80** |
+| `npx tsc --noEmit` (Frontend) | 0 Fehler |
+| Negativprobe Unit (`einreichung-sperre.verkabelung.spec.ts`, alter Code) | 7 rot — `promise resolved … instead of rejecting` |
+| Negativprobe e2e (`einreichung-bestand-eingefroren.e2e.spec.ts`, alter Code) | 3 rot — `expected 200 to be 409` |
+
+
+---
+
+---
+
 ## 9. Externe Audit-Empfehlung
 
 Vor externem GoBD-Audit bitte folgende Vorbereitungen treffen:

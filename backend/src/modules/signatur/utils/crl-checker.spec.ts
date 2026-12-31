@@ -52,6 +52,34 @@ beforeAll(() => {
   crlRevoked = readFileSync(join(CRL_DIR, 'crl-revoked.pem'), 'utf-8');
   crlFake = readFileSync(join(CRL_DIR, 'crl-fake.pem'), 'utf-8');
   leafSerial = readFileSync(join(CRL_DIR, 'leaf-serial.txt'), 'utf-8').trim();
+
+  // BEFUND 2026-12-31: Die CRLs haben eine **Gültigkeit von 30 Tagen**
+  // (`default_crl_days = 30` in `scripts-gen-test-crl.sh`). Läuft sie ab,
+  // meldet `checkCertificateRevocation` korrekt `determined: false`
+  // (fail-closed) — und die Spec scheitert an zwei Assertions
+  // („expected false to be true"), ohne dass ein Test die Ursache nennt.
+  // Genau das ist am 2026-12-31 passiert: die Artefakte stammten vom
+  // 2026-10-01, die CRLs waren am 2026-10-31 abgelaufen. In der CI werden
+  // die Artefakte bei jedem Lauf neu erzeugt; lokal nicht.
+  //
+  // Deshalb hier die Ursache benennen, statt sie als zwei rote Tests zu
+  // hinterlassen.
+  for (const [name, inhalt] of [
+    ['crl-empty.pem', crlEmpty],
+    ['crl-revoked.pem', crlRevoked],
+    ['crl-fake.pem', crlFake],
+  ] as const) {
+    const geparst = parseCrl(inhalt);
+    const nextUpdate = geparst?.nextUpdate;
+    if (nextUpdate && nextUpdate.getTime() < Date.now()) {
+      throw new Error(
+        `CRL-Testartefakt abgelaufen: ${name} (nextUpdate ${nextUpdate.toISOString()}) — ` +
+          'erzeuge die Artefakte neu mit `bash scripts-gen-test-crl.sh`. ' +
+          'Die CRLs sind absichtlich nur 30 Tage gültig; eine abgelaufene CRL ' +
+          'wird von der Prüfung korrekt als UNBEKANNT gemeldet.',
+      );
+    }
+  }
 });
 
 describe('CRL-Parsing', () => {

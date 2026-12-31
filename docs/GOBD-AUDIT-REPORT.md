@@ -9839,6 +9839,73 @@ gehört aber in die **tägliche** Sicht: die CI meldet ihn nicht.
 
 ---
 
+### Nachtrag 2026-12-31 (Nachtrag 98): Die Beteiligungsquote 0 % — vom Raten zum Ablehnen (Entscheidung)
+
+**Die Frage.** Der Helper `beteiligungsquoteAlsFaktor` wandte
+unplausible Werte als 100 % an und **protokollierte** das (Entscheidung
+vom 2026-10-24, Nachtrag 90). Offen blieb der Wert **0 %**: er ist
+**doppeldeutig** —
+
+- ein Tippfehler (0 statt 100) → als 100 % angewendet ergibt eine
+  Konzern-Bilanz, die die Tochter vollständig einbezieht, obwohl sie nicht
+  beteiligt ist: ein sichtbar falsches Ergebnis;
+- der Wunsch, die Tochter **gar nicht** zu konsolidieren → als 0 %
+  angewendet wäre die Tochter still aus dem Konzernabschluss entfernt:
+  ein unsichtbar falsches Ergebnis.
+
+**Die Entscheidung der Fachverantwortlichen vom 2026-12-31: fail-closed —
+die Eingabe wird abgelehnt (400).** Die Zweideutigkeit gehört dem Nutzer,
+nicht der Anwendung. Er weiß, ob er 0 % oder 100 % meinte; die Anwendung
+kann es nicht wissen.
+
+**Umsetzung (zwei Stellen, eine Regel).**
+
+- `CreateKonsolidierungEinheitDto`: `@Min(1)` mit einer Meldung, die den
+  Grund nennt („0 % ist doppeldeutig — Tippfehler oder ‚die Tochter wird
+  nicht konsolidiert' — und wird nicht angenommen"). Die API lehnt die
+  Eingabe also schon beim Anlegen ab.
+- `beteiligungsquoteAlsFaktor` (die **eine** Lesestelle): wirft statt zu
+  raten. Das greift auch für Werte, die in der Datenbank stehen
+  (Altbestand) oder aus einem internen Aufruf kommen — dort wäre eine
+  angewendete 100 % besonders teuer, weil sie unbemerkt in die
+  Konzern-Bilanz eingeht.
+
+**Was vorher dokumentiert war.** Der Unit-Test schrieb die alte Regel fest:
+`expect(n(0)).toBe(1)` („lieber zu viel einbezogen als zu wenig"). Der
+Test behauptete damit das Verhalten, das eine falsche Konzern-Bilanz
+erzeugt. Er ist jetzt umgekehrt.
+
+**Negativprobe.**
+
+- Unit (`konsolidierung.service.spec.ts`) gegen den alten Code: 2 Tests
+  rot — `expected function to throw an error, but it didn't` und
+  `expected undefined to be an instance of BadRequestException`.
+- e2e (`konsolidierung-beteiligungsquote.e2e.spec.ts`) gegen den alten
+  Code am laufenden Backend: 1 Test rot — `expected 201 to be 400` (der
+  alte Code legte die Einheit an).
+
+**Gegenproben (unverändert wirksam).** 1 % → 1010 EUR, 60 % → 1600 EUR
+(Konzern-Bilanz `B.IV.`) — gemessen im selben Lauf.
+
+**Merksatz:** Eine Regel, die einen unplausiblen Wert auf einen anderen
+unplausiblen Wert umschreibt, rät. „Protokolliert" ist kein Ersatz für
+eine Entscheidung — die Entscheidung gehört dem Menschen, der die Zahl
+kennt.
+
+#### Verifikation (Nachtrag 98)
+
+| Prüfung | Ergebnis |
+|---|---|
+| `npm run typecheck` / `npx eslint src --max-warnings 0` | 0 Fehler / 0 Warnungen |
+| `npx vitest run` | siehe Abschlusslauf unten |
+| `npx playwright test` | siehe Abschlusslauf unten |
+| Negativprobe Unit (alter Code) | 2 rot — `expected function to throw an error` |
+| Negativprobe e2e (alter Code) | 1 rot — `expected 201 to be 400` |
+| Gegenprobe 1 % / 60 % | 1010 / 1600 EUR (Konzern-Bilanz `B.IV.`) |
+
+
+---
+
 ## 9. Externe Audit-Empfehlung
 
 Vor externem GoBD-Audit bitte folgende Vorbereitungen treffen:

@@ -49,12 +49,23 @@ export class CreateKonsolidierungEinheitDto {
   @Max(2100, { message: 'geschaeftsjahr muss <= 2100 sein' })
   geschaeftsjahr!: number;
 
-  /** Beteiligungsquote in Prozent (0–100). */
+  /**
+   * Beteiligungsquote in Prozent (1–100).
+   *
+   * ENTSCHEIDUNG der Fachverantwortlichen vom 2026-12-31: **0 % wird nicht
+   * angenommen.** Der Wert 0 ist doppeldeutig — Tippfehler oder der Wunsch,
+   * die Tochter nicht zu konsolidieren. Die Anwendung entscheidet das nicht
+   * (fail-closed); siehe `beteiligungsquoteAlsFaktor` in der Service-Schicht.
+   */
   @IsNumber(
     { maxDecimalPlaces: 2 },
     { message: 'beteiligungsquote muss eine Zahl sein (max 2 Nachkommastellen)' },
   )
-  @Min(0, { message: 'beteiligungsquote muss >= 0 sein' })
+  @Min(1, {
+    message:
+      'beteiligungsquote muss zwischen 1 und 100 liegen — 0 % ist doppeldeutig ' +
+      '(Tippfehler oder "die Tochter wird nicht konsolidiert") und wird nicht angenommen',
+  })
   @Max(100, { message: 'beteiligungsquote muss <= 100 sein' })
   beteiligungsquote!: number;
 

@@ -429,12 +429,34 @@ describe('Konsolidierung: Beteiligungsquote', () => {
     // 1 % ist EIN Prozent — nicht 100 %.
     expect(n(1)).toBeCloseTo(0.01);
     expect(n(0.5)).toBeCloseTo(0.005);
-    // Unplausibel oder fehlend: 100 %, NICHT 0. Eine Quote von 0
-    // wuerde die Tochter still aus dem Konzernabschluss entfernen.
-    expect(n(0)).toBe(1);
-    expect(n(-5)).toBe(1);
-    expect(n(Number.NaN)).toBe(1);
-    expect(n(500)).toBe(1);
+    // ENTSCHEIDUNG der Fachverantwortlichen vom 2026-12-31: 0 % (und jeder
+    // andere unplausible Wert) wird **abgelehnt** — nicht als 100 %
+    // angewendet. 0 % ist doppeldeutig (Tippfehler oder "die Tochter wird
+    // nicht konsolidiert"); das entscheidet der Nutzer, nicht die Anwendung.
+    //
+    // Vorher stand hier `expect(n(0)).toBe(1)` — der Test schrieb also das
+    // Verhalten fest, das die falsche Konzern-Bilanz erzeugt.
+    expect(() => n(0)).toThrow(BadRequestException);
+    expect(() => n(-5)).toThrow(BadRequestException);
+    expect(() => n(Number.NaN)).toThrow(BadRequestException);
+    expect(() => n(500)).toThrow(BadRequestException);
+  });
+
+  it('die Ablehnung nennt den Grund (Doppeldeutigkeit) und den Weg weiter', () => {
+    const { service } = svc();
+    const n = intern(service).beteiligungsquoteAlsFaktor.bind(intern(service));
+    let fehler: unknown;
+    try {
+      n(0);
+    } catch (e) {
+      fehler = e;
+    }
+    expect(fehler).toBeInstanceOf(BadRequestException);
+    const text = (fehler as Error).message;
+    expect(text).toMatch(/zwischen 1 und 100/);
+    expect(text).toMatch(/Tippfehler|nicht konsolidiert/);
+    // Der Nutzer muss wissen, wie es weitergeht.
+    expect(text).toMatch(/neu anlegen/);
   });
 
   it('eine Beteiligungsquote von 1 % ergibt einen Faktor von 0,01', () => {

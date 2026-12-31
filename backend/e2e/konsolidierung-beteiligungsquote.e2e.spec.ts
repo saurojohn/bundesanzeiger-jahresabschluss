@@ -32,6 +32,8 @@ describe('Konsolidierung: die Beteiligungsquote wird als Prozent angewendet (Nac
   const prisma = new PrismaClient();
   let JAHR_1PROZENT = 0;
   let JAHR_60PROZENT = 0;
+  /** Freies Jahr fuer den 0-%-Fall (die Einheit wird ja abgelehnt). */
+  let JAHR_0PROZENT = 0;
   let mutterId = '';
   let tochterId = '';
   let token = '';
@@ -150,7 +152,7 @@ describe('Konsolidierung: die Beteiligungsquote wird als Prozent angewendet (Nac
     // Konsolidierungseinheit zulaessig). Die Jahre werden gesucht, nicht
     // festgesetzt — andere Specs belegen 2086-2090.
     const freieJahre: number[] = [];
-    for (let jahr = 2092; jahr <= 2099 && freieJahre.length < 2; jahr++) {
+    for (let jahr = 2092; jahr <= 2099 && freieJahre.length < 3; jahr++) {
       const belegt =
         (await prisma.guV.count({ where: { mandantId: mutterId, geschaeftsjahr: jahr } })) +
         (await prisma.guV.count({ where: { mandantId: tochterId, geschaeftsjahr: jahr } })) +
@@ -160,8 +162,8 @@ describe('Konsolidierung: die Beteiligungsquote wird als Prozent angewendet (Nac
         (await prisma.bilanz.count({ where: { mandantId: tochterId, geschaeftsjahr: jahr } }));
       if (belegt === 0) freieJahre.push(jahr);
     }
-    expect(freieJahre.length, 'zwei freie Jahre finden').toBe(2);
-    [JAHR_1PROZENT, JAHR_60PROZENT] = freieJahre;
+    expect(freieJahre.length, 'drei freie Jahre finden').toBe(3);
+    [JAHR_1PROZENT, JAHR_60PROZENT, JAHR_0PROZENT] = freieJahre;
   });
 
   afterAll(async () => {
@@ -170,7 +172,7 @@ describe('Konsolidierung: die Beteiligungsquote wird als Prozent angewendet (Nac
       await prisma.guV.deleteMany({ where: { konzernEinheitId: id } });
       await prisma.konsolidierungsEinheit.deleteMany({ where: { id } });
     }
-    for (const jahr of [JAHR_1PROZENT, JAHR_60PROZENT]) {
+    for (const jahr of [JAHR_1PROZENT, JAHR_60PROZENT, JAHR_0PROZENT]) {
       for (const m of [mutterId, tochterId]) {
         await prisma.bilanz.deleteMany({ where: { mandantId: m, geschaeftsjahr: jahr, konzernEinheitId: null } });
         await prisma.guV.deleteMany({ where: { mandantId: m, geschaeftsjahr: jahr, konzernEinheitId: null } });
@@ -193,5 +195,38 @@ describe('Konsolidierung: die Beteiligungsquote wird als Prozent angewendet (Nac
     const betrag = await konzernKasse(JAHR_60PROZENT, 60);
     // 1000 (Mutter) + 1000 × 0,6 (Tochter) = 1600
     expect(betrag).toBe(1600);
+  });
+
+  it('eine Quote von 0 % wird abgelehnt (Entscheidung vom 2026-12-31)', async () => {
+    // 0 % ist doppeldeutig: Tippfehler (0 statt 100) oder der Wunsch, die
+    // Tochter nicht zu konsolidieren. Beide Ausgaenge waeren falsch, wenn
+    // die Anwendung raet — als 100 % angewendet ergaebe es eine falsche
+    // Konzern-Bilanz, als 0 % angewendet waere die Tochter still
+    // verschwunden. Die Anwendung entscheidet das nicht (fail-closed).
+    await saetzeAnlegen(mutterId, JAHR_0PROZENT);
+    await saetzeAnlegen(tochterId, JAHR_0PROZENT);
+
+    const angelegt = await j('/api/konsolidierung/einheiten', {
+      method: 'POST',
+      headers: applyHead(),
+      body: JSON.stringify({
+        mutterMandantId: mutterId,
+        tochterMandantIds: [tochterId],
+        geschaeftsjahr: JAHR_0PROZENT,
+        beteiligungsquote: 0,
+        konsolidierungsArt: 'VOLLKONSOLIDIERUNG',
+      }),
+    });
+    expect(
+      angelegt.status,
+      `0 % muessen abgelehnt werden — Antwort: ${angelegt.text.slice(0, 250)}`,
+    ).toBe(400);
+    expect(angelegt.text).toMatch(/zwischen 1 und 100|Tippfehler|nicht konsolidiert/);
+
+    // Und es darf nichts entstanden sein.
+    const einheiten = await prisma.konsolidierungsEinheit.count({
+      where: { mutterMandantId: mutterId, geschaeftsjahr: JAHR_0PROZENT },
+    });
+    expect(einheiten, 'es darf keine Konsolidierungseinheit entstanden sein').toBe(0);
   });
 });

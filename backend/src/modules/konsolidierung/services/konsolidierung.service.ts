@@ -1187,30 +1187,40 @@ export class KonsolidierungService {
    * ueber diesen Helper — vorher gab es drei (Helper, `/100` an vier
    * Stellen, `?? 100`).
    *
-   * Unplausible oder fehlende Werte werden auf 1 (=100 %) gesetzt — NICHT
-   * auf 0. Eine Quote von 0 wuerde die Tochter vollstaendig aus dem
-   * Konzernabschluss entfernen, ohne dass jemand es bemerkt; das waere
-   * ein stiller Datenverlust. Lieber zu viel einbezogen (sichtbar
-   * falsch) als zu wenig (unsichtbar falsch). Die Ausnahme wird
-   * **protokolliert**, damit sie nicht unbemerkt bleibt.
+   * Unplausible oder fehlende Werte werden **abgelehnt** — nicht mehr auf
+   * 1 (=100 %) gesetzt.
+   *
+   * ENTSCHEIDUNG der Fachverantwortlichen vom 2026-12-31: eine Quote von
+   * 0 % ist **doppeldeutig** — sie kann ein Tippfehler sein (0 statt 100)
+   * oder der Wunsch, die Tochter gar nicht zu konsolidieren. Beide
+   * Ausgaenge sind falsch, wenn die Anwendung ratet:
+   *
+   *   - als 100 % angewendet (die bisherige Regel) ergibt eine Konzern-
+   *     Bilanz, die die Tochter vollstaendig einbezieht, obwohl sie nicht
+   *     beteiligt ist — ein sichtbar falsches Ergebnis;
+   *   - als 0 % angewendet entfernt die Tochter still aus dem Konzern-
+   *     abschluss — ein unsichtbar falsches Ergebnis.
+   *
+   * Die Zweideutigkeit gehoert dem Nutzer, nicht der Anwendung. Sie wird
+   * deshalb **fail-closed** abgelehnt: die Eingabe wird nicht angenommen
+   * (400), statt ein Ergebnis zu produzieren, das niemand pruefen kann.
+   *
+   * Der DTO begrenzt die Eingabe bereits auf 1…100 (`@Min(1)`, `@Max(100)`).
+   * Diese Pruefung bleibt trotzdem noetig: sie greift auch fuer Werte, die
+   * in der Datenbank stehen (Altbestand) oder aus einem internen Aufruf
+   * kommen.
    */
   private beteiligungsquoteAlsFaktor(wert: number): number {
-    if (!Number.isFinite(wert) || wert <= 0) {
-      this.logger.warn(
-        `Konsolidierung: Beteiligungsquote ${String(wert)} ist unplausible — ` +
-          'sie wird als 100 % angewendet (lieber zu viel einbezogen als zu wenig).',
+    if (!Number.isFinite(wert) || wert <= 0 || wert > 100) {
+      throw new BadRequestException(
+        `Beteiligungsquote ${String(wert)} ist ungueltig: sie muss zwischen 1 und 100 liegen. ` +
+          '0 % ist doppeldeutig (Tippfehler oder "die Tochter wird nicht konsolidiert") — ' +
+          'das kann die Anwendung nicht entscheiden. Bitte die Quote korrigieren ' +
+          '(die Beteiligungsquote der Einheit ist nicht nachtraeglich aenderbar — ' +
+          'bitte die Einheit neu anlegen).',
       );
-      return 1;
     }
-    const faktor = wert / 100;
-    if (faktor > 1) {
-      this.logger.warn(
-        `Konsolidierung: Beteiligungsquote ${String(wert)} liegt ueber 100 % — ` +
-          'sie wird als 100 % angewendet.',
-      );
-      return 1;
-    }
-    return faktor;
+    return wert / 100;
   }
 
   /**

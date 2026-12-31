@@ -153,6 +153,12 @@ DUMP_FILE="$(mktemp /tmp/banz-restore-dump-XXXXXX.sql)"
 BACKEND_PID=""
 beende_backend() {
   if [ -n "${BACKEND_PID}" ] && kill -0 "${BACKEND_PID}" 2>/dev/null; then
+    # BEFUND 2026-12-31: `npx ts-node` startet den eigentlichen Server als
+    # **Kindprozess**. Nur den npx-Wrapper zu beenden liess den Server
+    # weiterlaufen — er hielt die Zieldatenbank offen (ein spaeteres
+    # `DROP DATABASE` schlug deshalb mit "database is being accessed by
+    # other users" fehl) und blieb als Waisenprozess zurueck.
+    pkill -P "${BACKEND_PID}" 2>/dev/null || true
     kill "${BACKEND_PID}" 2>/dev/null || true
     wait "${BACKEND_PID}" 2>/dev/null || true
   fi

@@ -103,42 +103,46 @@ jobs:
           cache: npm
           cache-dependency-path: backend/package-lock.json
 
-      # Der PostgreSQL-Client wird **explizit** installiert — und in der
-      # Version, die zum Server passt.
+      # Der PostgreSQL-Client muss zur Server-Version passen — und er kommt
+      # aus demselben Image wie der Server.
       #
-      # BEFUND 2026-10-20: Der Runner bringt ihn mit, aber das ist eine
+      # BEFUND 2026-10-20: Der Runner bringt den Client mit; das ist eine
       # Annahme ueber ein Image, das sich ohne Vorwarnung aendern kann.
-      # Ein fehlender `pg_dump` wuerde den Job mit einer Meldung beenden,
-      # die wie ein Datenbank-Problem aussieht — nicht wie ein fehlendes
-      # Werkzeug.
       #
-      # BEFUND 2026-12-31: `postgresql-client` ohne Versionsangabe ist auf
-      # dem aktuellen Image PostgreSQL **18** — der Server im Job ist
-      # PostgreSQL **16**. Der Dump aus PG 18 enthaelt in der Kopfzeile
-      # `SET transaction_timeout = 0;` (Parameter seit PG 17); der Restore in
-      # den PG-16-Server lehnt ihn ab. Der monatliche Restore-Test stand
-      # darum am 2026-11-01 **und** am 2026-12-01 auf rot:
+      # BEFUND 2026-12-31 (Nachtrag 97): Die Annahme ist eingetreten. Auf dem
+      # aktuellen Runner (Ubuntu 26.04) ist der mitgebrachte Client
+      # PostgreSQL **18**, der Server im Job ist PostgreSQL **16**. Ein Dump
+      # aus PG 18 enthaelt in der Kopfzeile `SET transaction_timeout = 0;`
+      # (Parameter seit PG 17); der Restore in den PG-16-Server lehnt ihn ab.
+      # Der monatliche Restore-Test stand darum am 2026-11-01 **und** am
+      # 2026-12-01 auf rot:
       #
       #     ERROR:  unrecognized configuration parameter "transaction_timeout"
       #
-      # Deshalb wird die passende Version installiert und **zuerst** in den
-      # PATH gelegt. `restore-test.sh` prueft die Version zusaetzlich
-      # selbst (Pruefung 0) und bricht mit einer klaren Meldung ab, falls
-      # ein Imagewechsel die Annahme wieder aufhebt.
-      - name: PostgreSQL-Client installieren
+      # `postgresql-client-16` aus dem apt-Archiv ist keine Loesung: Ubuntu
+      # 26.04 kennt nur PostgreSQL 18. Deshalb kommt der Client aus dem
+      # **Service-Container** — also aus genau dem Image, das auch der Server
+      # ist (`postgres:16-alpine`). Die Version ist damit durch das
+      # Image-Tag festgeschrieben und kann nicht mehr auseinanderlaufen.
+      #
+      # `restore-test.sh` prueft die Version zusaetzlich selbst (Pruefung 0)
+      # und bricht mit einer klaren Meldung ab, falls doch etwas auseinanderlaeuft.
+      - name: PostgreSQL-Client bereitstellen
         run: |
-          sudo apt-get update
-          sudo apt-get install -y postgresql-client-16
-          echo "/usr/lib/postgresql/16/bin" >> "$GITHUB_PATH"
-          /usr/lib/postgresql/16/bin/pg_dump --version
-          /usr/lib/postgresql/16/bin/psql --version
-
-      - name: Client-Version pruefen
-        run: |
-          pg_dump --version
-          psql --version
-          pg_dump --version | grep -qE '\(PostgreSQL\) 16\.' \
-            || { echo "::error::pg_dump ist nicht die Version 16 — der Restore-Test wuerde mit 'unrecognized configuration parameter' abbrechen"; exit 1; }
+          PG_CONTAINER="$(docker ps -q --filter ancestor=postgres:16-alpine | head -1)"
+          if [ -z "${PG_CONTAINER}" ]; then
+            echo "::error::Der postgres:16-alpine-Service-Container wurde nicht gefunden"
+            docker ps -a
+            exit 1
+          fi
+          echo "PG_CONTAINER=${PG_CONTAINER}" >> "$GITHUB_ENV"
+          # Der Client laeuft im Container; deshalb muss er per `docker exec`
+          # aufgerufen werden (mit -i, damit der Dump als stdin an psql
+          # durchgereicht wird).
+          echo "PG_CLIENT=docker exec -i ${PG_CONTAINER}" >> "$GITHUB_ENV"
+          echo "--- Versionen (Client und Server kommen aus demselben Image) ---"
+          docker exec "${PG_CONTAINER}" pg_dump --version
+          docker exec "${PG_CONTAINER}" psql --version
 
       - name: Abhaengigkeiten installieren
         working-directory: backend
@@ -166,7 +170,11 @@ jobs:
 
       - name: Zieldatenbank anlegen
         run: |
-          PGPASSWORD=banz_ci_pw createdb -h localhost -U banz bundesanzeiger_restore
+          # Auch das `createdb` kommt aus dem Client-Container — damit wird
+          # die Zieldatenbank von demselben Client angelegt, der sie spaeter
+          # befuellt.
+          docker exec -i -e PGPASSWORD=banz_ci_pw "${PG_CONTAINER}" \
+            createdb -U banz -h 127.0.0.1 bundesanzeiger_restore
           echo "Zieldatenbank angelegt"
 
       # Der Restore-Test startet das Backend selbst gegen die

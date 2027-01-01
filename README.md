@@ -32,7 +32,7 @@ im **Bundesanzeiger** zu veröffentlichen — papierlos, GoBD-konform und ohne D
 |---|---|---|
 | Backend baut und startet | ✅ | `npm run typecheck` 0 Fehler (**über den Gesamtbaum**: `src` + `e2e` + `prisma/seed.ts` + Tools), `npm run lint` 0 Meldungen, `Nest application successfully started` |
 | Datenbank-Schema ist erzeugbar | ✅ | `prisma migrate deploy` auf frischer DB: **28 Tabellen, 119 Indizes**, 0 Drift (12 Migrationen) |
-| Backend-E2E-Suite | ✅ | **992 Tests in 132 Spec-Dateien** (62 e2e + 70 Unit) — **988 grün, 4 übersprungen, 0 Fehlschläge**. Gemessen am 2027-01-01 am Stand `3c35ca7`. Jede Messung, jeder Defekt und jede Negativprobe steht in [`docs/GOBD-AUDIT-REPORT.md`](docs/GOBD-AUDIT-REPORT.md) (**99 Nachträge**) |
+| Backend-E2E-Suite | ✅ | **992 Tests in 132 Spec-Dateien** (62 e2e + 70 Unit) — **988 grün, 4 übersprungen, 0 Fehlschläge**. Gemessen am 2027-01-01 am Stand `3c35ca7`. Jede Messung, jeder Defekt und jede Negativprobe steht in [`docs/GOBD-AUDIT-REPORT.md`](docs/GOBD-AUDIT-REPORT.md) (**100 Nachtrag-Kapitel**, nummeriert bis 99) |
 | **Frontend** baut | ✅ | `npm run build` erfolgreich, **16 Seiten** (`src/app/**/page.tsx`) |
 | **Frontend-E2E** | ✅ | **80 / 80 Playwright-Tests grün** in **24 Spec-Dateien** gegen den Production-Build (`frontend/playwright.config.ts`, `frontend/e2e/*.spec.ts`) — deckt u. a. alle Fachseiten mit dem mandantenstärksten Datenbestand, die vollständigen Schreibpfade sowie Randzustände (Netzwerkausfall, abgelaufene Sitzung, gesperrte Datensätze) ab |
 | Mandantentrennung / Auth | ✅ | Cross-Mandant-Zugriffe 403, `/api/*` ohne Token 401, e2e-abgedeckt. **`?kanzleiId=` aus dem Query-String umging die Trennung** (live belegt: ein KANZLEI_ADMIN sah die Mandantenliste einer fremden Kanzlei inkl. USt-Id/Adresse) — jetzt für Nicht-SYSTEM_ADMIN an die eigene Kanzlei gebunden, fremde Werte 403 |
@@ -283,7 +283,7 @@ bundesanzeiger-jahresabschluss/
 │   ├── e2e/                 Playwright-Tests (24 Spec-Dateien)
 │   └── Dockerfile
 ├── docs/
-│   ├── GOBD-AUDIT-REPORT.md vollständiger Prüfbericht (99 Nachträge)
+│   ├── GOBD-AUDIT-REPORT.md vollständiger Prüfbericht (100 Nachtrag-Kapitel)
 │   ├── IKS-Beschreibung.md  Kontrollmatrix (K-1 … K-46)
 │   ├── VERFAHRENSDOKUMENTATION.md  das Verfahren
 │   ├── DISASTER-RECOVERY.md Backup, RPO/RTO, Recovery

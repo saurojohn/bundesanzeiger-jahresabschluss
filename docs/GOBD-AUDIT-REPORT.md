@@ -10343,6 +10343,83 @@ reihenfolgeunabhängig" wäre nach dem ersten grünen Lauf eine Behauptung
 gewesen, keine Messung.
 
 
+### Nachtrag 2027-01-01 (Nachtrag 104): Der SYSTEM_ADMIN sah eine Mandantenliste ohne seinen eigenen Mandanten
+
+**Der Fund.** Bei der Verifikation von Nachtrag 101 (Abfrage
+`GET /api/mandant` als `admin@kanzlei.de`, `globalRole = SYSTEM_ADMIN`):
+
+```
+GET /api/mandant  ->  [ { "firmenname": "Atomicitaet-Mandant grjtuk",
+                          "kanzleiId": "dde6667f-… (Kanzlei „Atomicitaet cq6h9a") } ]
+GET /api/auth/me  ->  Mandant „Demo GmbH" (Kanzlei „Musterkanzlei")
+```
+
+Der Mandant, den der Admin selbst verwaltet, stand **nicht** in seiner Liste.
+Stattdessen stand dort der Mandant einer **anderen** Kanzlei.
+
+**Die Ursache.** `mandant.service.ts` → `resolveKanzleiId(user)`:
+
+```ts
+if (user.globalRole === 'SYSTEM_ADMIN') {
+  const firstKanzlei = await this.prisma.kanzlei.findFirst({ select: { id: true } });
+  …
+}
+```
+
+`findFirst()` **ohne `ORDER BY`** — die Kanzlei wird damit über die
+**physische Zeilenreihenfolge** der Tabelle bestimmt, nicht über eine
+fachliche Regel. Gemessen:
+
+| Abfrage | Ergebnis |
+|---|---|
+| `SELECT … FROM kanzlei LIMIT 1` (ohne `ORDER BY`) | `dde6667f` „Atomicitaet cq6h9a" (createdAt 19:35:03) |
+| `SELECT … FROM kanzlei ORDER BY createdAt` | `40028492` „Musterkanzlei" (createdAt 19:34:22) — die **älteste** Kanzlei |
+
+**Der Nachweis, dass es die Reihenfolge ist — nicht ein Zufall.** Nach dem
+Re-Seed durch den Testlauf (`globalSetup`, neue UUIDs) lieferte **derselbe
+Code**, **derselbe** User, **dieselben** fachlichen Daten:
+
+| Messung | `GET /api/mandant` (SYSTEM_ADMIN) |
+|---|---|
+| vor dem Re-Seed | **1** Mandant: „Atomicitaet-Mandant grjtuk" (Kanzlei „Atomicitaet cq6h9a") — der eigene Mandant fehlt |
+| nach dem Re-Seed | **3** Mandanten: „Beispiel GmbH", „Demo GmbH", „Test AG" (alle in der neu geseedeten Musterkanzlei) |
+
+**Die Regel steht an vier Stellen in zwei Formen:**
+
+| Stelle | Regel |
+|---|---|
+| `mandant.service.ts` (`resolveKanzleiId`) | `kanzlei.findFirst()` — **ohne** `orderBy` → nondeterministisch |
+| `konsolidierung.service.ts` (`resolveKanzleiId`) | `kanzlei.findFirst()` — **ohne** `orderBy` → nondeterministisch |
+| `webhook.controller.ts` (`resolveKanzleiId`) | `KanzleiRepository.findFirstKanzlei()` — `orderBy: { createdAt: 'asc' }` → deterministisch |
+| `api-keys.controller.ts` (`resolveKanzleiId`) | `KanzleiRepository.findFirstKanzlei()` — `orderBy: { createdAt: 'asc' }` → deterministisch |
+
+**Die Wirkung ist mehr als eine Anzeige.** Die Oberfläche leitet die zu
+bearbeitende Kanzlei aus dem ersten Mandanten der Liste ab
+(`BrandingEditor.tsx`: „wir nutzen den ersten Mandanten") — für einen
+SYSTEM_ADMIN wäre das die Branding-Kanzlei einer **fremden** Kanzlei. Und
+`konsolidierung.service.ts` (`findAll`, `loadEinheitForUser`) lädt die
+Konsolidierungs-Einheiten der per `findFirst()` ermittelten Kanzlei: der Admin
+sieht die Einheiten einer beliebigen Kanzlei und die einer anderen sind für
+ihn unsichtbar (404).
+
+**Der Entscheidungsbedarf.** Der Kommentar im Code nennt die Regel „die
+Kanzlei des **ersten Mandanten**" — der Code aber die „erste **Kanzlei**".
+Das sind zwei verschiedene Fragen, und die Antwort ist eine **fachliche**:
+was soll ein SYSTEM_ADMIN sehen?
+
+| Option | Regel | Folge |
+|---|---|---|
+| A | **älteste Kanzlei** (`createdAt`), wie Webhook- und API-Key-Pfad | deterministisch, eine Regel an einer Stelle (`KanzleiRepository.findFirstKanzlei()`), der Admin sieht alle Mandanten dieser Kanzlei — sein eigener Mandant ist enthalten, wenn er dort liegt |
+| B | **Kanzlei des eigenen ersten Mandanten** | der Admin sieht seinen eigenen Mandant **garantiert**; verlangt aber, dass alle vier Aufrufer vereinheitlicht werden (Webhooks und API-Keys eingeschlossen) |
+| C | **kanzleiübergreifend alle Mandanten** | entspricht der Pilot-Annahme im Kommentar („eigentlich kanzleiübergreifend"); zeigt dem Admin auch die Mandanten fremder Kanzleien |
+
+**Stand:** gemessen und dokumentiert. Die Regel ist **noch nicht entschieden**
+(die Frage ist fachlich: was soll ein SYSTEM_ADMIN sehen?) — bis dahin bleibt
+der Zustand, wie er ist: nondeterministisch. Die Korrektur ist auf eine
+Entscheidung vorbereitet, aber **nicht** ausgeführt: eine geratene Regel wäre
+genau der Fehler, den dieses Kapitel beschreibt.
+
+
 ---
 
 ## 9. Externe Audit-Empfehlung

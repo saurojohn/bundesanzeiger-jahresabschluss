@@ -36,7 +36,7 @@ im **Bundesanzeiger** zu veröffentlichen — papierlos, GoBD-konform und ohne D
 | **Frontend** baut | ✅ | `npm run build` erfolgreich, **16 Seiten** (`src/app/**/page.tsx`) |
 | **Frontend-E2E** | ✅ | **80 / 80 Playwright-Tests grün** in **24 Spec-Dateien** gegen den Production-Build (`frontend/playwright.config.ts`, `frontend/e2e/*.spec.ts`) — deckt u. a. alle Fachseiten mit dem mandantenstärksten Datenbestand, die vollständigen Schreibpfade sowie Randzustände (Netzwerkausfall, abgelaufene Sitzung, gesperrte Datensätze) ab |
 | **Frontend-Lint** | ✅ **läuft jetzt** (Nachtrag 101) — `npm run lint` (ESLint 9.39.5, Flat-Config `eslint.config.mjs`) meldet **0 Fehler** und 10 Warnungen, und der Schritt ist Teil der CI. Vorher gab es **keine** ESLint-Konfiguration, `next lint` fragte interaktiv und endete mit Exit 1, und die CI hatte keinen Lint-Schritt — ein Gate, das nicht laufen kann, ist kein Gate. Die 10 verbleibenden `react-hooks/exhaustive-deps`-Warnungen sind benannt (offener Punkt) |
-| Mandantentrennung / Auth | ✅ | Cross-Mandant-Zugriffe 403, `/api/*` ohne Token 401, e2e-abgedeckt. **`?kanzleiId=` aus dem Query-String umging die Trennung** (live belegt: ein KANZLEI_ADMIN sah die Mandantenliste einer fremden Kanzlei inkl. USt-Id/Adresse) — jetzt für Nicht-SYSTEM_ADMIN an die eigene Kanzlei gebunden, fremde Werte 403 |
+| Mandantentrennung / Auth | ✅ | Cross-Mandant-Zugriffe 403, `/api/*` ohne Token 401, e2e-abgedeckt. **`?kanzleiId=` aus dem Query-String umging die Trennung** (live belegt: ein KANZLEI_ADMIN sah die Mandantenliste einer fremden Kanzlei inkl. USt-Id/Adresse) — jetzt für Nicht-SYSTEM_ADMIN an die eigene Kanzlei gebunden, fremde Werte 403. **Offen (Nachtrag 104):** die Mandantenliste eines SYSTEM_ADMIN wird über `kanzlei.findFirst()` **ohne `ORDER BY`** bestimmt — sie hängt damit an der physischen Zeilenreihenfolge (gemessen: derselbe Code lieferte einmal 1 Mandant aus einer fremden Kanzlei, nach dem Re-Seed 3 aus der eigenen). Die Produktregel (welche Kanzlei gilt für den SYSTEM_ADMIN) ist **noch nicht entschieden** — siehe Nachtrag 104 |
 | DATEV-Export (CSV) | ✅ | Formatkonformität + verlustfreier Round-Trip über den eigenen Import-Parser |
 | PDF-Erzeugung + WORM-Archiv | ✅ | PDF mit Text-Layer, SHA-256, Object-Lock mit 10-Jahres-Retention |
 | Löschsperren (§ 147 AO) | ✅ | Bilanz / GuV / Anhang nur `DRAFT`; Konsolidierungseinheit ab `COMPLETED`; **Mandant mit Buchhaltungsbestand → HTTP 409**. Belegt: `DELETE /api/mandant/:id` auf einen Mandanten mit Bilanz lieferte zuvor 204 und löschte Bilanz, Positionen und Audit-Zuordnung per `onDelete: Cascade` mit (GoBD-Nachtrag 5) |
@@ -237,11 +237,16 @@ Das Produkt ist kein Buchhaltungs-Tool — es ist eine **Veröffentlichungs- und
 - **Status**: 🔴 **Nicht production-ready.** Kein durchgeführtes Deployment, kein IDW-PS-880-Audit, kein Produktions-Backup-Nachweis; die TSA-Anbindung an einen externen Zeitstempeldienst ist im Pilot nicht durchgeführt. Die CRL-Prüfung im Signaturpfad ist implementiert (fail-closed), Zertifikatskette, EU Trusted List und OCSP sind es nicht. **Sicherheitspatches sind eingespielt** (2027-01-01): `npm audit` meldet im Frontend wie im Backend **0 Findings** — Details im Verifikationsstand und in Nachtrag 101.
 - Pilot-Phase-3 (Skalierung auf 5–8 Kanzleien): siehe [`docs/PILOT-PHASE-3-PLAN.md`](docs/PILOT-PHASE-3-PLAN.md)
 
-> **Zum CI-Status (Stand 2027-01-01):** GitHub Actions läuft. Der letzte
-> `CI`-Lauf (2026-12-31) und der monatliche Restore-Test (2027-01-01) waren
-> grün; die beiden roten Restore-Läufe vom 2026-11-01 und 2026-12-01 sind
-> behoben (Nachtrag 97). Maßgeblich ist der Lauf in der CI — der lokale Lauf
-> ist die Vorstufe, nicht der Nachweis.
+> **Zum CI-Status (Stand 2027-01-01):** GitHub Actions läuft. Der CI-Lauf
+> `53193546052` zu den Commits `aa7ac4a`…`19f78ca` (Sicherheitsabhängigkeiten
+> 0 Findings, Frontend-Lint als Gate, reihenfolgeunabhängige Specs,
+> reproduzierbares Lockfile) ist **grün** — beide Jobs, alle Schritte,
+> einschließlich des neuen „Frontend Lint"-Schritts. Der monatliche
+> Restore-Test (2027-01-01) war ebenfalls grün; die beiden roten Restore-Läufe
+> vom 2026-11-01 und 2026-12-01 sind behoben (Nachtrag 97). Maßgeblich ist der
+> Lauf in der CI — der lokale Lauf ist die Vorstufe, nicht der Nachweis: die
+> Dependency-Aktualisierung war lokal vollständig grün, und die CI brach trotzdem
+> im Installationsschritt ab (Nachtrag 102).
 
 ## Erfolgsmetriken (Go-Live-Kriterien)
 

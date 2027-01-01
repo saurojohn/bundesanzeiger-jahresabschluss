@@ -191,6 +191,11 @@ Das Produkt ist kein Buchhaltungs-Tool — es ist eine **Veröffentlichungs- und
    DATEV-Import
 ```
 
+> **„BAnz Portal → Bestätigung" ist ein Zielbild, kein Ist-Stand.** Die Anwendung
+> erzeugt die Dateien und belegt die Einreichung mit der Bestellnummer; der Upload
+> erfolgt **manuell** durch die Kanzlei, und die Empfangsbestätigung des Portals
+> wird **nicht** erfasst (offener Punkt 3 der Verfahrensdokumentation, K-18).
+
 ## Roadmap (4 Meilensteine × 3 Monate = 12 Monate)
 
 ### M1 (Monate 1-3) — Fundament & Pilot-Mandant 🟡
@@ -218,7 +223,7 @@ Das Produkt ist kein Buchhaltungs-Tool — es ist eine **Veröffentlichungs- und
 - Wirtschaftsprüfer-Prüfungsmodul mit Plausibilitätsregeln ✅
 - Performance-Skalierung (15 → 50 Mandanten, Cursor-Pagination, 16+ Composite-Indices) ✅
 - White-Label-Branding (Logo + Brand-Color + Custom-Domain-Field) ✅
-- Pilot: 3 Kanzleien + 15 Mandanten ✅
+- Pilot: 3 Kanzleien + 15 Mandanten — **nicht durchgeführt** (siehe Status)
 - **Status**: 🟡 Code implementiert, e2e-abgedeckt (988/992 Backend, 80/80 Frontend). „Kanzlei-Tier Ready“ setzt einen durchgeführten Pilot mit echten Kanzleien voraus — **nicht** belegt.
 
 ### M4 (Monate 10-12) — White-Label-Production & Cloud-Migration 🔴

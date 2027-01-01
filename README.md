@@ -6,22 +6,19 @@ Die digitale Plattform für mittelständische GmbHs, Steuerberater und Wirtschaf
 um den **Jahresabschluss (Bilanz + GuV + Anhang + Lagebericht)** gemäß **HGB / PublG** rechtssicher
 im **Bundesanzeiger** zu veröffentlichen — papierlos, GoBD-konform und ohne DATEV-Briefing.
 
-> **Stand 2026-10-17 — diese Kette ist noch nicht geschlossen.** Gemessen und
-> belegt (GoBD-Nachtrag 27): Die Einzelsätze **Bilanz, GuV und Anhang** lassen
-> sich anlegen, bearbeiten, abschließen und einzeln signieren. Das Aggregat
-> **Jahresabschluss** kann die Anwendung nicht erzeugen — es gibt keinen
-> Schreibpfad, keine Route, und nach dem Seed 0 Datensätze. Damit sind
-> `sign-abschluss`, `abschluss/:id/generate` und die BAnz-Einreichung
-> unerreichbar.
+> **Stand 2027-01-01 — die Kernkette ist geschlossen, der Nachweis ist es nicht.**
+> Der am 2026-10-17 gemessene Befund (GoBD-Nachtrag 27), dass die Anwendung das
+> Aggregat **Jahresabschluss** nicht erzeugen konnte, ist behoben: Anlage,
+> Abschluss, qeS-Signatur, BAnz-Einreichung und Veröffentlichung sind
+> implementiert und e2e-abgedeckt (Nachträge 28 ff.).
 >
-> Die Lücke ist bisher **unsichtbar** gewesen, weil die Oberfläche das 404 von
-> `GET /api/jahresabschluss` als leere Liste behandelt und der Smoke-Test nur
-> prüft, dass die Seite darstellbar ist. Eine Seite ohne Inhalt ist darstellbar.
+> **Was damit nicht belegt ist:** ein durchgeführter Pilot mit echten Kanzleien,
+> ein IDW-PS-880-Nachweis, ein Deployment und ein Produktions-Backup.
 >
-> Die Vision ist das **Ziel**, nicht der Ist-Stand. Was heute geht, steht in den
-> Tabellen unten; was nicht geht, steht hier.
+> Die Vision ist das **Ziel**, nicht der Ist-Stand. Was heute belegt ist, steht in
+> den Tabellen unten; was nicht belegt ist, steht hier.
 
-## Verifikationsstand (Stand 2026-10-14)
+## Verifikationsstand (Stand 2027-01-01)
 
 > **Vor der Reparatur war dieser Abschnitt nicht vorhanden.** Die vorherige Fassung
 > trug durchgehend grüne Häkchen (`✅ Production-Ready`, „Pilot-Ready", Git-Tags wie
@@ -34,10 +31,10 @@ im **Bundesanzeiger** zu veröffentlichen — papierlos, GoBD-konform und ohne D
 | Aussage | Belegt? | Nachweis |
 |---|---|---|
 | Backend baut und startet | ✅ | `npm run typecheck` 0 Fehler (**über den Gesamtbaum**: `src` + `e2e` + `prisma/seed.ts` + Tools), `npm run lint` 0 Meldungen, `Nest application successfully started` |
-| Datenbank-Schema ist erzeugbar | ✅ | `prisma migrate deploy` auf frischer DB: 27 Tabellen, 84 Indizes, 0 Drift |
-| Backend-E2E-Suite | ✅ | **758 / 758 Backend + 68 / 68 Playwright** (73 Backend-Dateien; 6 e2e für die Mandantentrennung (Cross-Tenant), 5 e2e für die Audit-Hash-Chain, 12 e2e für Public API v1 + OAuth2 client_credentials, 4 für die Tier-Serialisierung, 7 für die Audit-Hash-Chain (Serialisierung + Rekursion), 18 für den RFC-3161-Parser inkl. Kryptografie, 2 für die Steuernummer im E-Bilanz, 4 für das PDF-Layout, 4 für die Kontenrahmen-Konsistenz, 13 für die mandantId-Auflösung, 14 e2e für Header/Query/Body als mandantId-Quelle und den Listenvertrag, 11 e2e für die DATEV-Eingabevalidierung, 6 Unit für die GKV/UKV-Verfahrensauflösung im Mapping, 3 Unit für die Verfahrensdurchreichung im XBRL-Generator, 5 Unit für die Namespace-Bindung, 7 Unit für das Saldo-Gate, 8 Unit für die Saldo-Regel, 10 Unit für unMapped-Positionen) sowie 3 für die Modul-/Globalskript-Struktur und 4 für den 409-Konflikt bei belegtem Geschäftsjahr (Bilanz, GuV, Anhang, Konsolidierung) sowie 4 e2e für den Signatur-Record je Entität (ID auffindbar, Endpunkt, Validierung, Cross-Tenant) und 2 e2e für die Cursor-Pagination (kein Datenverlust bei identischem Zeitstempel, strikter Decoder), 4 e2e für die Archiv-Sperre (9 Schreibpfade gesperrt, Lesen offen) sowie 1 Backend- und 1 Playwright-Test für den Signatur-Status und 6 e2e für Betragsgrenzen sowie 15 e2e für Filter-Parameter (Datum/Jahr an der Grenze validiert), 16 Unit für die Betrags-String-Notation (deutsch/englisch) und 1 Playwright-Test für die Betragseingabe in deutscher Schreibweise sowie 2 Playwright-Tests für die Sitzungserneuerung (401 erneuert statt auszuloggen, mit Gegenprobe), 5 Unit + 1 e2e für die Anhang-Platzhalter, 7 e2e für den Jahresabschluss (Anlage verlangt alle drei Bestandteile, Cross-Mandant, Doppelerfassung) (vier Client-Eingaben, die vorher HTTP 500 ausloesten). E-Bilanz und DATEV wurden am 2026-10-06 systematisch geprüft und dabei sechs Defekte behoben: GKV/UKV-Mapping-Kollision (falscher Jahresüberschuss), namespace-invalid XBRL, fehlendes Saldo-Gate, in Cent statt Euro skalierte Toleranz, stiller Positionsverlust mit fünf fehlenden Passiva-Zeilen je Datei und fehlende Eingabevalidierung im Sachkonto-Export), reproduziert am 2026-10-06 gegen Postgres auf Port 55432. Weitere Auditrunden ueber Webhook, Branding, DNS, PDF und Konsolidierung fanden 10 weitere Defekte: eine verwaiste Promise, die den Kanzlei-Prozess beendete, drei Cross-Tenant-Zugriffspruefungen, ein PDF ohne Saldo-Gate mit falschem SHA-256-Footer sowie eine Konsolidierungsrechnung, die jeden Materialaufwand auf 0 klemmte. Konkret: 5 Unit fuer den Webhook-Prozessschutz, 7 fuer die Webhook-Kanzleibindung, 7 fuer den Branding-Logo-Zugriff, 5 fuer die DNS-Kanzleibindung, 13 fuer das PDF-Saldo-Gate, 6 fuer das Abschluss-PDF, 12 fuer die Konsolidierungsrechnung. | Zusaetzlich 10 Unit fuer die Abo-Robustheit (unplausible `subscriptionTier`/`subscriptionStatus` aus der Datenbank erzeugten HTTP 500; jetzt gegen die Whitelist normalisiert, `getTierConfig` faellt fail-closed auf PILOT zurueck) sowie die Umstellung des Audit-Hash-Chain-Tests von einem festen 400-ms-Sleep auf Pollen. | Dritte Auditrunde ueber Signatur, Public API und Wirtschaftspruefung: Zeitstempel ohne /ByteRange ergab `legalValidity: VOLLSTAENDIG` (jetzt fail-closed und VOR der Token-Analyse); der Billing-Provider schrieb ungepruefte Abo-Werte in die Datenbank; der API-Key-Vergleich war zeitabhaengig. Der Wirtschaftspruefer konnte seine eigene Pruefung freigeben — eine harte Sperre wurde NICHT eingebaut, weil im System genau ein WIRTSCHAFTSPRUEFER existiert und die Kontrolle damit strukturell nicht erfuellbar waere; stattdessen wird die Selbstfreigabe im Audit-Log als `selbstFreigegeben` festgehalten. Der DATEV-Import wurde mit sechs Muell-Eingaben geprueft und ist sauber. | Zusaetzlich: Der Konzernabschluss erzeugte eine Rechnung OHNE die Muttergesellschaft (die Vorpruefung verlangte sie, das Laden fand sie nie) und meldete Erfolg — jetzt fail-closed mit `MUTTER_OHNE_EINZELABSCHLUSS`. | Vier Produktlücken sind jetzt geschlossen: DELETE-Route für Konsolidierungseinheiten (eine Einheit belegte ihr Jahr dauerhaft), Premium-Funktionen werden tatsächlich durchgesetzt (custom-domain, public-api, white-label-branding waren deklariert, aber nie geprüft), das Vier-Augen-Prinzip ist mit einem zweiten Wirtschaftsprüfer möglich und wird erzwungen, und der Konzernabschluss ist ein eigener Satz neben dem Einzelsatz (HGB §301, partielle Unique-Indizes) mit einer Kapitalkonsolidierung, die die Bilanzgleichung erhält. |
-| **Frontend** baut | ✅ | `npm run build` erfolgreich, 14 Seiten (Stand: `@types/react` auf existierende Version korrigiert — `19.0.0-rc.1` existiert auf npm nicht) |
-| **Frontend-E2E** | ✅ | **68 / 68 Playwright-Tests grün** gegen den Production-Build (`frontend/playwright.config.ts`, `frontend/e2e/smoke.spec.ts`) — deckt u. a. alle 43 Schreibpfade, das vollständige Laden aller 13 Fachseiten mit dem mandantenstärksten Datenbestand sowie Randzustände (Netzwerkausfall, abgelaufene Sitzung, gesperrte Datensätze) ab |
+| Datenbank-Schema ist erzeugbar | ✅ | `prisma migrate deploy` auf frischer DB: **28 Tabellen, 119 Indizes**, 0 Drift (12 Migrationen) |
+| Backend-E2E-Suite | ✅ | **992 Tests in 132 Spec-Dateien** (62 e2e + 70 Unit) — **988 grün, 4 übersprungen, 0 Fehlschläge**. Gemessen am 2027-01-01 am Stand `3c35ca7`. Jede Messung, jeder Defekt und jede Negativprobe steht in [`docs/GOBD-AUDIT-REPORT.md`](docs/GOBD-AUDIT-REPORT.md) (**99 Nachträge**) |
+| **Frontend** baut | ✅ | `npm run build` erfolgreich, **16 Seiten** (`src/app/**/page.tsx`) |
+| **Frontend-E2E** | ✅ | **80 / 80 Playwright-Tests grün** in **24 Spec-Dateien** gegen den Production-Build (`frontend/playwright.config.ts`, `frontend/e2e/*.spec.ts`) — deckt u. a. alle Fachseiten mit dem mandantenstärksten Datenbestand, die vollständigen Schreibpfade sowie Randzustände (Netzwerkausfall, abgelaufene Sitzung, gesperrte Datensätze) ab |
 | Mandantentrennung / Auth | ✅ | Cross-Mandant-Zugriffe 403, `/api/*` ohne Token 401, e2e-abgedeckt. **`?kanzleiId=` aus dem Query-String umging die Trennung** (live belegt: ein KANZLEI_ADMIN sah die Mandantenliste einer fremden Kanzlei inkl. USt-Id/Adresse) — jetzt für Nicht-SYSTEM_ADMIN an die eigene Kanzlei gebunden, fremde Werte 403 |
 | DATEV-Export (CSV) | ✅ | Formatkonformität + verlustfreier Round-Trip über den eigenen Import-Parser |
 | PDF-Erzeugung + WORM-Archiv | ✅ | PDF mit Text-Layer, SHA-256, Object-Lock mit 10-Jahres-Retention |
@@ -51,25 +48,25 @@ im **Bundesanzeiger** zu veröffentlichen — papierlos, GoBD-konform und ohne D
 | Punkt | Status |
 |---|---|
 | **Git-Tags** (`m1-pilot-ready`, `m2-pilot-ready`, `m3-kanzlei-ready`, `m4-production-ready`) | 🟡 vorhanden, aber **kein Abnahmenachweis** — die Tags markieren den *Code-Stand* der jeweiligen Runde. `m4-production-ready` wurde am 2026-10-02 von `95dd932` auf den tatsächlichen Stand verschoben, weil der ursprüngliche Commit 30 Commits zurücklag und u. a. einen RCE enthielt; die Tag-Annotation listet die Befunde. „production-ready" im Tag-Namen ist eine historische Bezeichnung, **keine** Aussage über Produktionsreife. |
-| **Frontend-E2E-Coverage** | 🟡 62 Tests in 15 Spec-Dateien. Abgedeckt: alle 13 Fachseiten mit mandantenstärkstem Bestand (vollständiges Laden, kein Hängenbleiben), Speichern bestehender GuV-/Anhang-/Bilanzsätze, Speichern je Status (DRAFT + nicht-DRAFT), Branding-/Webhook-Mutationen je Rolle, die komplette PDF-Strecke (erzeugen → anzeigen → laden), die Konsolidierungs-Zustandskette (anlegen → berechnen → anwenden → finalisieren) samt Konfliktpfad, die vollständige WP-Kette (Prüfung starten → Plausi-Regeln → Notiz → Vier-Augen-Freigabe → Abschluss) inklusive Rollenprüfung, statische Wächter gegen falsche API-Pfade. **Noch ohne Abdeckung**: API-Keys (anlegen + widerrufen) und Subscription (Tarifwechsel). den Custom-Domain-Assistenten (Verifikation starten + Status prüfen). Mandant-Stammdaten (anlegen + löschen) und die qeS-Signatur (P12 prüfen + signieren) sind jetzt ebenfalls abgedeckt — damit sind alle 43 Schreibpfade der Oberfläche durch Tests abgedeckt. `AGENTS.md §6` fordert 90 % für M4. |
-| **`next@15.0.3` / `react@19.0.0-rc`** | ✅ behoben (2026-10-01): CVE-2025-66478 (RCE, CVSS 10.0) und die Nachfolge-Advisories CVE-2025-55183 / -55184 / -67779 sind mit **`next@15.5.27`** und **`react@19.0.8`** gepatcht. Zusätzlich `next-intl` 3.25.1 → **4.14.8** (Open Redirect + Prototype Pollution) und `outputFileTracingRoot` in `next.config.ts` gesetzt. Verifiziert mit 10/10 Playwright gegen den Production-Build. |
-| **Restliche Advisories** | 🟡 2 offen, beide nur per Next-Major löschen: `next` (moderate, DoS) und `postcss` (high, transitiv). `npm audit fix --force` will dafür **Next 16.3.8** — das ist ein eigener, getesteter Migrations-Schritt und wurde hier bewusst nicht als Nebenwirkung gemacht. |
-| **Dokumente*| ~~`docs/rollen-rbac.md`, `docs/gobd-architektur.md`, `docs/datenmodell.md`~~ | ✅ ergänzt (aus dem tatsächlichen Code abgeleitet) |
-| **`scripts/`** (seed-Skript, BAnz-Test-Fixtures) | ❌ fehlt, in dieser README referenziert |
+| **Frontend-E2E-Coverage** | ✅ **abgedeckt** — 80 Tests in 24 Spec-Dateien. Abgedeckt: alle Fachseiten mit mandantenstärkstem Bestand (vollständiges Laden, kein Hängenbleiben), Speichern bestehender GuV-/Anhang-/Bilanzsätze, Speichern je Status (DRAFT + nicht-DRAFT), Branding-/Webhook-Mutationen je Rolle, die komplette PDF-Strecke (erzeugen → anzeigen → laden), die Konsolidierungs-Zustandskette (anlegen → berechnen → anwenden → finalisieren) samt Konfliktpfad, die vollständige WP-Kette (Prüfung starten → Plausi-Regeln → Notiz → Vier-Augen-Freigabe → Abschluss) inklusive Rollenprüfung, **API-Keys (anlegen + widerrufen)**, **Subscription (Tarifwechsel)**, **Custom-Domain (Verifikation starten + Status prüfen)**, Mandant-Stammdaten (anlegen + löschen), die qeS-Signatur (P12 prüfen + signieren) sowie statische Wächter gegen falsche API-Pfade. **Eine Coverage-*Zahl* ist nicht gemessen** — die 90 % sind ein Ziel aus der Erfolgsmetriken-Tabelle dieses Dokuments; belegt ist die Abdeckung der genannten Pfade |
+| **`next` / `react`** | 🟡 **teilweise behoben.** `next@15.0.3` (CVE-2025-66478, RCE, CVSS 10.0) und die Nachfolge-Advisories CVE-2025-55183 / -55184 / -67779 sind mit **`next@15.5.27`** und **`react@19.0.8`** gepatcht; zusätzlich `next-intl` 3.25.1 → 4.14.8. **Neu gemessen am 2027-01-01:** `next@15.5.27` ist selbst wieder advisory-fällig (1 critical, 1 high) — der Fix ist **`next@15.5.31`** und ist **kein** Major-Sprung (`isSemVerMajor: false`). Nicht angewendet: siehe *Restliche Advisories* |
+| **Restliche Advisories** | 🔴 **Backend: 38 Findings (10 critical, 9 high, 19 moderate).** Patchbar ohne Major: `node-forge` (high — **liegt im CRL-Parsing des Signaturpfads**), `@nestjs/platform-express` (high, via `multer`), `axios` (high), `tar`/`cross-spawn` (critical, dev-only). **Nicht patchbar** (`fixAvailable: false`): `@signpdf/placeholder-plain` → `pdfkit` → `crypto-js` (critical) — das ist der **Signaturpfad selbst**; `vitest`/`@vitest/ui` (critical) nur per Major (`vitest@4.1.12`). Frontend: 15 Findings (2 critical, 3 high, 8 moderate, 2 low), davon `cross-spawn`, `js-yaml` und `source-map-js` dev-only; die beiden Next-Advisories sind mit `next@15.5.31` behebbar. **Nicht angewendet** — der Patch-Satz ist ein eigenständiger, zu testender Schritt |
+| **Dokumente** | ~~`docs/rollen-rbac.md`, `docs/gobd-architektur.md`, `docs/datenmodell.md`~~ — ✅ ergänzt (aus dem tatsächlichen Code abgeleitet) |
+| **`scripts/`** | ✅ **korrigiert** — ein Root-`scripts/` gibt es nicht (und gab nie eines); dieser Verzeichnisbaum war falsch. Die Skripte liegen in **`backend/scripts/`** (8): `audit-worm-retention.sh`, `backfill-audit-hash-chain.ts`, `generate-test-p12.sh`, `load-test.sh`, `release.sh`, `restore-test.sh`, `verify-billing-webhook.sh`, `verify-signature.sh` |
 | **Signatur-Integrität** | ✅ dreistufig geprüft (Struktur + messageDigest + **Kryptografie**: `encryptedDigest` gegen den Zertifikatsschlüssel, `node:crypto`). 21/21 Manipulationsversuche erkannt, inkl. des Bypass-Versuchs „Inhalt ändern + Digest neu berechnen". Vertrauenswürdigkeit des Zertifikats ist damit **nicht** geprüft. |
 | **Signatur-Zertifikat** | ✅ Gültigkeitszeitraum, KeyUsage, CA-Status und Aussteller werden geprüft; `valid` verlangt einen vertrauenswürdigen Aussteller (fail-closed). |
 | **Audit-Trail-Hash-Chain** | ✅ behoben (2026-10-02, **2026-10-03** und **2026-10-08**). Erster Defekt: Schreib- und Leseseite serialisierten den **ganzen** Prisma-Eintrag — die Kette konnte nie `OK` melden. Zweiter Defekt: `computeHashForEntry()` lief fire-and-forget, drei Audit-Einträge binnen 35 ms lasen **gleichzeitig** denselben Vorgänger — die Kette verzweigte. Dritter und schwerster: die Kette wurde über `(createdAt, id)` sortiert, `id` ist aber eine **zufällige** UUID v4, die Verarbeitung lief in Einfügereihenfolge — bei zwei Einträgen in derselben Millisekunde entschied die Zufalls-UUID, die Kette begann neu (GENESIS). Belegt: 25 Einträge mit identischem `createdAt` ergaben `entriesChecked: 1`. Behoben mit `sequenz BIGSERIAL` (Monotonie aus der DB, nicht aus Zufall); `sequenz` ist **nicht** Teil des Hashes, sonst wäre jeder historische Hash ungültig. Verifiziert mit 12 aufeinanderfolgenden Einträgen: jede `prevHash` exakt die vorige `entryHash`, `status: OK`. |
 | **Signatur hinterlässt keinen Nachweis in der Datenbank** | ✅ **als anerkannter Nachweis entschieden (2026-10-09), Migration bewusst NICHT gebaut.** Gemessen waren 9 WORM-Objekte inkl. `BILANZ_PDF_SIGNED`/`GUV_PDF_SIGNED` mit `legalHold` bei 0 `Signature`-Records. Der Audit-Trail führt jedoch `certificateSubject`, `certificateIssuer`, `certificateSerial`, `certificateFingerprintSha256`, `hashBefore`, `hashAfter`, `signedPdfWormKey` und `timestampAuthority` vollständig mit, das signierte PDF liegt unveränderlich im WORM — der Nachweis ist vollständig vorhanden, nur nicht in der `Signature`-Tabelle strukturiert abfragbar. **Bleibt als Konsequenz:** es gibt keine „ist signiert?"-Abfrage (`findLatestByJahresabschluss` hat keinen Aufrufer). Details: GoBD-Nachtrag 6. |
 | **Sperre nach Signatur** | ✅ **entschieden (2026-10-10): nein — die Daten bleiben änderbar.** Die qeS-Signatur bescheinigt einen **Zeitpunkt**, nicht den Endzustand; sie bleibt kryptografisch gültig, weil das PDF unveränderlich im WORM liegt. **Die Folge, offen benannt:** ob der Datensatz nach der Signierung verändert wurde, ist ausschließlich aus dem **Audit-Trail** ersichtlich — der Audit-Trail ist bei dieser Entscheidung kein Nebenschauplatz, sondern der einzige Ort, an dem die Veränderung sichtbar wird. Ein Dritter mit nur dem PDF kann sie nicht erkennen. Festgehalten in `backend/src/modules/bilanz/services/signatur-nicht-sperrend.spec.ts`, damit niemand die Sperre später „sicherheitshalber" einbaut und die Entscheidung ohne erneute Beratung umdreht. Abgegrenzt: „Daten dürfen sich ändern" heißt **nicht** „die DRAFT-Sperre fällt weg". |
 | **Löschung aufbewahrungsrelevanter Daten** | ✅ geschlossen (2026-10-09, Nachtrag 5 + 7). `DELETE /api/mandant/:id` war ein **Hard Delete** mit `onDelete: Cascade` und riss damit Bilanz, GuV, Anhang, Jahresabschluss und die **qeS-Signaturen** mit; zusätzlich wurden alle Audit-Einträge des Mandanten auf `mandantId = null` gesetzt und der eigene DELETE-Audit-Eintrag scheiterte stets an der Fremdschlüsselverletzung (`/health/ready` dauerhaft `degraded`). Jetzt HTTP 409 bei Bestand. Die Produktfrage „Mandant muss weg, hat aber Aufbewahrung" ist mit **Archivierung statt Löschung** entschieden und umgesetzt. |
-| **Refresh-Token-Rotation** | ❌ **offen (2026-10-12), bewusst nicht umgesetzt.** `refresh()` gibt `refreshToken: dto.refreshToken` zurück — derselbe Token. Damit ist ein gestohlener Refresh-Token bis zum Ablauf gültig (`JWT_REFRESH_TOKEN_TTL` = 7 Tage), ohne Rotation und ohne Wiederverwendungserkennung; das `UserSession`-Modell hat keine Token-Familie. Der Rest des Pfads ist korrekt (Hash-Speicherung, Prüfung von `revokedAt`/`expiresAt`/`isActive`). Kein Fix, weil der Token im Body übergeben wird und eine Rotation damit eine abgestimmte Änderung an der Sitzungsverwaltung des Frontends plus Migration ist. Details: GoBD-Nachtrag 9, Abschnitt 15. |
-
+| **Refresh-Token-Rotation** | ❌ **offen (am 2027-01-01 erneut geprüft), bewusst nicht umgesetzt.** `auth.service.ts:223` gibt `refreshToken: dto.refreshToken` zurück — derselbe Token. Damit ist ein gestohlener Refresh-Token bis zum Ablauf gültig (`JWT_REFRESH_TOKEN_TTL` = 7 Tage), ohne Rotation und ohne Wiederverwendungserkennung; das `UserSession`-Modell hat keine Token-Familie. Der Rest des Pfads ist korrekt (Hash-Speicherung, Prüfung von `revokedAt`/`expiresAt`/`isActive`). Kein Fix, weil der Token im Body übergeben wird und eine Rotation damit eine abgestimmte Änderung an der Sitzungsverwaltung des Frontends plus Migration ist. Details: GoBD-Nachtrag 9, Abschnitt 15 |
+| **Zeitbomben in Tests** | ✅ **behoben (Nachtrag 99, 2027-01-01).** Die Zertifikats-Fixture in `pdf-signature-verify.spec.ts` prüfte gegen die **Wanduhr** (`options.now ?? new Date()`) und wurde am 2027-01-01 rot — 7 Fehlschläge; die CI hätte an diesem Tag ebenfalls rot gemeldet (sie erzeugt nur das Test-P12 neu, nicht die Fixture). Der wichtigere Teil: zwei Negativproben waren dabei **inhaltsleer geworden** — das abgelaufene Zertifikat ließ sie fail-closed grün werden, ohne ihren eigentlichen Gegenstand (den Identitätsabgleich) zu messen. Beides ist nachgewiesen und behoben: jede Auswertung hat jetzt einen expliziten `now` innerhalb des Gültigkeitsfensters. |
 | **POST ohne Request-Body (500er-Klasse)** | ✅ behoben (2026-10-03), 7 Routen. `body.<feld>` ohne optionalen Zugriff wirft, wenn Express bei einem POST **ohne Rumpf** `undefined` liefert. Betroffen waren alle vier PDF-Generate-Routen sowie `POST /api/dns/:kanzleiId/start-verification`, `POST /api/auth/logout` und `POST /api/wp/bilanz/:id/regeln/run` — sie antworteten mit 500 statt einer fachlichen Meldung. Systematische Suche über alle 32 `@Body()`-Handler: nur **Inline-Typen** sind anfällig, DTO-Klassen werden von der ValidationPipe vorher mit 400 abgefangen. |
 | **PDF-Generate ohne Request-Body** | ✅ behoben (2026-10-03). `generateBilanz` u. a. lasen `body.mandantId ?? extractMandantFromRequest(req)`. Express liefert bei einem POST **ohne Rumpf** kein Objekt, sondern `undefined` — `body.mandantId` war ein TypeError und alle vier Generate-Routen antworteten mit **500** statt einer fachlichen Meldung, selbst wenn der Aufrufer den Mandanten korrekt über `x-mandant-id` mitsendete. Betroffen: bilanz/guv/anhang/abschluss. |
 | **Mandanten-Kontext (`x-mandant-id`)** | ✅ behoben (2026-10-03), zwei gestaffelte Ursachen. (a) `MandantSwitcher` setzte den Vorauswahl-Mandanten nur im React-State, **nicht** in localStorage — geschrieben wurde nur beim manuellen Wechseln. (b) `apiFetch` hat den `x-mandant-id`-Header nie aus localStorage gesetzt, obwohl `MandantGuard` ihn an Position 2 der Auflösungsreihenfolge auswertet. Folge: 16 Aufrufe in fünf Komponenten liefen in 403 „mandantId erforderlich" — **Löschen, Speichern und Laden der Detailansicht waren im UI nicht möglich**. Playwright-Test vorhanden, negativ verifiziert. |
 | **Subscription-Pricing (Tier-Listen)** | ✅ behoben (2026-10-03). Zwei Befunde: (a) `load()` in `SubscriptionView` rief `/auth/me` und `/subscription/tiers` **ohne** `accessToken` auf — `apiFetch` liest den Token nicht aus localStorage, also 401 auf allen Routen. (b) `TierConfig.features` ist ein `Set`, und `Set` wird von `JSON.stringify` zu `{}` serialisiert — die Pricing-Seite zeigte **keine** Feature-Zeile, ohne jeden Fehler. Ebenso wurde `maxMandanten: Infinity` zu `null`. Beides im Controller explizit auf Array bzw. `-1` abgebildet. |
 | **TSA-Signatur (Kryptografie)** | ✅ implementiert (2026-10-02). `verifyTimestampSignature` prüft die Signatur der TSA über den `encapContentInfo`-Byte-Strom mit `node:crypto` (RSA/SHA-256) und prüft, ob der Aussteller in `SIGNATURE_TRUSTED_ISSUERS` steht. `legalValidity` erreicht damit `VOLLSTAENDIG`, wenn messageImprint stimmt, genTime plausibel ist, die Signatur passt und der Aussteller vertrauenswürdig ist. Ohne konfigurierte Trust-Liste: fail-closed, `OHNE_ZEITSTEMPEL`. ECDSA (1.2.840.10045.4.3.2) wird ausgewiesen, nicht stillschweigend durchgewunken. |
-| **Zertifikatskette / EU Trusted List / CRL-OCSP** | ❌ nicht implementiert — geprüft wird nur eine Betreiber-Liste (`SIGNATURE_TRUSTED_ISSUERS`) |
+| **Zertifikatskette / EU Trusted List / CRL-OCSP** | 🟡 **CRL ist implementiert, der Rest nicht.** Die Sperrliste wird im Signaturpfad **fail-closed** geprüft (`checkCertificateRevocation`, echte OpenSSL-CRLs, `crl-checker.ts`) — ist sie nicht erreichbar, wird nicht signiert. **Nicht implementiert:** Zertifikatskette bis zur Wurzel, EU Trusted List und **OCSP** (bewusst — ein OCSP-Request braucht ASN.1-Encoding plus Client-Zertifikat; im Code als `OcspEndpoint` / `SIGNATURE_OCSP_REQUIRED` vorgesehen) |
 | **IDW-PS-880-Audit** | ❌ `SECURITY-AUDIT.md` nennt als Auditor „Mavis + User" — eine **Selbstprüfung ist kein Normnachweis** |
 | **Deployment** | ❌ nicht erfolgt (Hetzner-VPS-IP + SSH-Key fehlen weiterhin) |
 | **Produktions-Abhängigkeiten** | ❌ Stripe live, qeS-Zertifikate, BAnz-Portal-Zugang — alles ungetestet |
@@ -80,35 +77,46 @@ im **Bundesanzeiger** zu veröffentlichen — papierlos, GoBD-konform und ohne D
 
 ### CI
 
-`.github/workflows/ci.yml` (neu, 2026-09-29) fährt beide Stacks gegen eine echte
-Postgres-Instanz: Migration, Seed, Typprüfung über den **Gesamtbaum**, Lint, Build,
-e2e, danach Frontend-Typecheck, Build und Playwright.
+`.github/workflows/ci.yml` fährt beide Stacks gegen eine echte Postgres-Instanz:
+Migration, Seed, Typprüfung über den **Gesamtbaum**, Lint, Build, e2e, danach
+Frontend-Typecheck, Build und Playwright. Ein zweiter Workflow
+(`.github/workflows/restore-test.yml`) fährt **monatlich** (1. um 02:17 UTC) und bei
+jeder Änderung an sich selbst oder an den Migrationen den **Wiederherstellungs-Test**
+(Dump → Restore → Prüfung von Schema, Zeilenzahlen, Audit-Hash-Kette und
+WORM-Aufbewahrung).
 
-Die Pipeline war nicht nur geschrieben, sondern **lokal nachgestellt** worden — mit
-S3-Mock, frischem Postgres, ohne jede `.env`-Datei, ausschließlich über
-Umgebungsvariablen:
+**Stand 2027-01-01 — die Läufe sind grün.**
 
-```
-backend  : startet ✅   typecheck ✅  lint ✅  build ✅  vitest 138/138 ✅
-frontend : typecheck ✅  build ✅  Playwright 10/10 ✅
-```
+| Lauf | Ergebnis |
+|---|---|
+| `CI` (letzter Lauf 2026-12-31, Stand `79fc96c`) | ✅ success |
+| `Restore-Test (monatlich)` (2027-01-01, 92 s) | ✅ success |
+| `CI` (2026-12-31, `b51e98c` / `6574f52`) | ✅ success |
+| `Restore-Test (monatlich)` (2026-12-01 und 2026-11-01) | 🔴 failure — **behoben**, siehe unten |
 
-Bis dahin existierte **keine** CI-Konfiguration. Bei rund 40 behobenen Defekten war
-die häufigste Ursache „als fertig markiert, aber nie ausgeführt".
+Die beiden roten Restore-Läufe waren **kein Code-Fehler**, sondern ein
+Werkzeugkonflikt: das Runner-Image lieferte PostgreSQL-Client 18, der Server ist 16
+— der monatliche Restore-Test stand zwei Monate lang rot, ohne dass jemand den Grund
+gesehen hätte. Der Client kommt jetzt aus dem Server-Image, und das Skript prüft die
+Versionen selbst (Exit 3 mit Ursache und Abhilfe). Details: Nachtrag 97.
+
+> Historisch: Bis 2026-10-05 schlug GitHub Actions derzeit fehl (*„The job was not
+> acquired by Runner of type hosted"*). Das ist erledigt — die Gates laufen.
 
 ### Reproduzieren
 
 ```bash
 # Backend
-./run-local.sh                 # Postgres + S3-Mock + Backend, migriert + seedet
-cd backend && npx vitest run   # 138/138, beliebig oft wiederholbar
+./run-local.sh                 # Postgres + S3-Mock + Test-P12 + Backend, migriert + seedet
+cd backend && npx vitest run   # 992 Tests: 988 grün, 4 übersprungen, 0 Fehlschläge
 
 # Frontend
 cd frontend
 npm install
 npm run build
 npx next start -p 3001 &        # Production-Build auf :3001
-npx playwright test             # 10/10 (Frontend muss laufen, Playwright startet es notfalls selbst)
+npx playwright test             # 80/80 in 24 Spec-Dateien (Frontend muss laufen,
+                                # Playwright startet es notfalls selbst)
 ```
 
 ---
@@ -186,7 +194,7 @@ Das Produkt ist kein Buchhaltungs-Tool — es ist eine **Veröffentlichungs- und
 - Auth + Audit-Trail (vollständig, unveränderlich)
 - WORM-Storage (S3 Object Lock, 10 Jahre)
 - Pilot: 1 Steuerberater mit 3 Mandanten
-- **Status**: 🟡 Code implementiert, e2e-abgedeckt (758/758 Backend). „Pilot-Ready“ im Sinne eines durchgeführten Piloten mit echten Kanzleien ist **nicht** belegt — siehe Verifikationsstand.
+- **Status**: 🟡 Code implementiert, e2e-abgedeckt (Backend: 988 grün / 992 Tests, 4 übersprungen). „Pilot-Ready“ im Sinne eines durchgeführten Piloten mit echten Kanzleien ist **nicht** belegt — siehe Verifikationsstand.
 
 ### M2 (Monate 4-6) — BAnz-Submission-Pipeline 🟡
 - **Marktanpassung (Sep 2026)**: BAnz-Verlag hat keine externe XML/XBRL-Submission-API mehr
@@ -195,7 +203,7 @@ Das Produkt ist kein Buchhaltungs-Tool — es ist eine **Veröffentlichungs- und
 - Qualifizierte elektronische Signatur (qeS) via P12-Token + signpdf + TSA
 - Frontend-Integration: E-Bilanz/DATEV/Signatur-UI
 - Pilot-Phase-2: 3 Kanzleien + 15 Mandanten
-- **Status**: 🟡 Backend e2e-abgedeckt (758/758); Frontend baut, 68/68 Playwright-Tests grün. PDF-Strecke, Signatur und die Einstellungsformulare sind seit 2026-10-04 e2e-abgedeckt (`pdf-strecke`, `signatur`, `subscription`, `custom-domain`, `api-keys`).
+- **Status**: 🟡 Backend e2e-abgedeckt (988/992, 4 übersprungen); Frontend baut, **80/80** Playwright-Tests in 24 Spec-Dateien grün.
 
 ### M3 (Monate 7-9) — DATEV-Import & Konzernabschluss 🟡
 - DATEV-ASCII-Import (Buchführungsdaten → Bilanz/GuV Mapping, reverse direction) ✅
@@ -205,7 +213,7 @@ Das Produkt ist kein Buchhaltungs-Tool — es ist eine **Veröffentlichungs- und
 - Performance-Skalierung (15 → 50 Mandanten, Cursor-Pagination, 16+ Composite-Indices) ✅
 - White-Label-Branding (Logo + Brand-Color + Custom-Domain-Field) ✅
 - Pilot: 3 Kanzleien + 15 Mandanten ✅
-- **Status**: 🟡 Code implementiert, e2e-abgedeckt. „Kanzlei-Tier Ready“ setzt einen durchgeführten Pilot mit echten Kanzleien voraus — **nicht** belegt.
+- **Status**: 🟡 Code implementiert, e2e-abgedeckt (988/992 Backend, 80/80 Frontend). „Kanzlei-Tier Ready“ setzt einen durchgeführten Pilot mit echten Kanzleien voraus — **nicht** belegt.
 
 ### M4 (Monate 10-12) — White-Label-Production & Cloud-Migration 🔴
 - White-Label-Production (Custom-Domain, Logo-Resize/Cropping)
@@ -214,21 +222,18 @@ Das Produkt ist kein Buchhaltungs-Tool — es ist eine **Veröffentlichungs- und
 - Subscription-Modell (Pilot/Standard/Premium via Stripe, Mock-Fallback)
 - Mobile-Responsiveness (Tablet-Layout + PWA-Modus)
 - GoBD-Zertifizierung (IDW PS 880 Vorbereitung, Hash-Chain-Audit)
-- **Status**: 🔴 **Nicht production-ready.** Kein durchgeführtes Deployment, kein IDW-PS-880-Audit, Signaturprüfung teilweise offen (TSA-Anbindung an externe Zeitstempeldienste ist im Pilot nicht durchgeführt). Die Einstellungsformulare und der PDF-Download sind seit 2026-10-04 e2e-abgedeckt. ~~`next@15.0.3` mit bekannter CVE~~ — behoben 2026-10-01 (`next@15.5.27`). Formular-Speicherpfade sind seit 2026-10-04 e2e-abgedeckt. Details im Verifikationsstand.
+- **Status**: 🔴 **Nicht production-ready.** Kein durchgeführtes Deployment, kein IDW-PS-880-Audit, kein Produktions-Backup-Nachweis; die TSA-Anbindung an einen externen Zeitstempeldienst ist im Pilot nicht durchgeführt. Die CRL-Prüfung im Signaturpfad ist implementiert (fail-closed), Zertifikatskette, EU Trusted List und OCSP sind es nicht. **Sicherheitspatches stehen aus**: `next@15.5.31` (Frontend, ohne Major), `node-forge` (liegt im CRL-Parsing), `@nestjs/platform-express`, `axios` (Backend). Details im Verifikationsstand.
 - Pilot-Phase-3 (Skalierung auf 5–8 Kanzleien): siehe [`docs/PILOT-PHASE-3-PLAN.md`](docs/PILOT-PHASE-3-PLAN.md)
 
-> **Zum CI-Status (Stand 2026-10-05):** In den letzten Läufen schlug
-> GitHub Actions derzeit fehl: *„The job was not acquired by Runner of type
-> hosted even after multiple attempts"* — die Jobs starten nach 15 Minuten
-> Warteschlange gar nicht erst. Das ist **kein** Code-Fehler und **kein**
-> rotes Qualitätsgate; die Gates wurden in diesem Zustand lokal vollständig
-> grün gefahren (321/321 Backend, 55/55 Playwright, tsc 0, eslint 0, Build
-> grün). Maßgeblich ist der lokale Lauf, solange die Runner-Kapazität
-> fehlt.
+> **Zum CI-Status (Stand 2027-01-01):** GitHub Actions läuft. Der letzte
+> `CI`-Lauf (2026-12-31) und der monatliche Restore-Test (2027-01-01) waren
+> grün; die beiden roten Restore-Läufe vom 2026-11-01 und 2026-12-01 sind
+> behoben (Nachtrag 97). Maßgeblich ist der Lauf in der CI — der lokale Lauf
+> ist die Vorstufe, nicht der Nachweis.
 
 ## Erfolgsmetriken (Go-Live-Kriterien)
 
-| Metrik | M1 ✅ | M2 ✅ | M3 ✅ | M4 (GA) |
+| Metrik | M1 (Ziel) | M2 (Ziel) | M3 (Ziel) | M4 GA (Ziel) |
 |---|---|---|---|---|
 | Aktive Mandanten | 3 (Demo) | 15 (Pilot) | 50 | 200 |
 | Erfolgreiche BAnz-Einreichungen | 3 (intern) | 15 (Pilot) | 50 | 200 |
@@ -236,40 +241,53 @@ Das Produkt ist kein Buchhaltungs-Tool — es ist eine **Veröffentlichungs- und
 | E2E-Test-Coverage | 60% | 75% | 85% | 90% |
 | Uptime | 99% | 99.5% | 99.9% | 99.95% |
 
+> **Das sind Ziele, keine Nachweise.** Die Häkchen der ursprünglichen Fassung
+> dieses Dokuments waren der Grund für den Reparatur-Abschnitt oben. Belegt ist
+> der Stand im Verifikationsstand — nicht die Erreichung dieser Werte.
+
 ## Verzeichnisstruktur
 
 ```
 bundesanzeiger-jahresabschluss/
-├── backend/                 NestJS API
+├── backend/                 NestJS 11 API
 │   ├── src/
 │   │   ├── modules/
-│   │   │   ├── auth/        JWT + TOTP + RBAC
-│   │   │   ├── mandant/     Multi-Mandanten-Verwaltung
-│   │   │   ├── bilanz/      Bilanz-Eingabe + Validierung
-│   │   │   ├── guv/         GuV-Eingabe + Validierung
-│   │   │   ├── anhang/      Anhang + Lagebericht
-│   │   │   ├── abschluss/   Jahresabschluss-Orchestrierung
-│   │   │   ├── banz/        BAnz-XML/XBRL Generierung + Portal
-│   │   │   ├── datev/       DATEV-Import (M3)
-│   │   │   ├── konsolidierung/ Konzernabschluss (M3)
-│   │   │   ├── pdf/         PDF-Generierung (PDFKit + GoBD)
-│   │   │   ├── signatur/    Qualifizierte Signatur
-│   │   │   └── audit/       Audit-Trail (GoBD)
+│   │   │   ├── abschluss/      Jahresabschluss-Orchestrierung
+│   │   │   ├── anhang/         Anhang + Lagebericht
+│   │   │   ├── api/            Public API v1 (OAuth2 client_credentials)
+│   │   │   ├── audit/          Audit-Trail (GoBD, Hash-Chain)
+│   │   │   ├── auth/           JWT + TOTP + RBAC
+│   │   │   ├── bilanz/         Bilanz-Eingabe + Validierung
+│   │   │   ├── branding/       White-Label-Branding
+│   │   │   ├── datev/          DATEV-Export (EXTF)
+│   │   │   ├── datev-import/   DATEV-ASCII-Import + Mapping
+│   │   │   ├── dns/            Custom-Domain + DNS-Verifikation
+│   │   │   ├── ebilanz/        E-Bilanz-XBRL-Generator + TAXONOMIE
+│   │   │   ├── guv/            GuV-Eingabe + Validierung
+│   │   │   ├── konsolidierung/ Konzernabschluss (§ 11 PublG)
+│   │   │   ├── mandant/        Multi-Mandanten-Verwaltung + Archivierung
+│   │   │   ├── pdf/            PDF-Erzeugung (PDFKit + GoBD)
+│   │   │   ├── signatur/       qeS + TSA + CRL
+│   │   │   ├── storage/        WORM (S3 Object Lock, 10 Jahre)
+│   │   │   ├── subscription/   Tarife + Billing
+│   │   │   ├── webhook/        Webhooks + Signatur
+│   │   │   └── wp/             Wirtschaftsprüfer-Prüfmodul (IDW PS 880)
 │   │   └── main.ts
-│   ├── prisma/              Schema + Migrationen
-│   ├── e2e/                 Backend-Integrationstests
+│   ├── prisma/              Schema + 12 Migrationen
+│   ├── e2e/                 Backend-Integrationstests (62 Spec-Dateien)
+│   ├── scripts/             Betriebsskripte (8)
 │   └── Dockerfile
-├── frontend/                Next.js App
-│   ├── src/app/
-│   │   ├── (mandant)/       Mandanten-spezifische Routen
-│   │   ├── (kanzlei)/       Kanzlei-Administration
-│   │   ├── (admin)/         System-Admin
-│   │   └── auth/            Login + TOTP
+├── frontend/                Next.js 15 App
+│   ├── src/app/             16 Seiten
 │   ├── src/messages/        de-DE Strings
-│   ├── e2e/                 Playwright Tests
+│   ├── e2e/                 Playwright-Tests (24 Spec-Dateien)
 │   └── Dockerfile
 ├── docs/
-│   ├── rechtsrahmen.md      HGB/PublG/GoBG-Mappings
+│   ├── GOBD-AUDIT-REPORT.md vollständiger Prüfbericht (99 Nachträge)
+│   ├── IKS-Beschreibung.md  Kontrollmatrix (K-1 … K-46)
+│   ├── VERFAHRENSDOKUMENTATION.md  das Verfahren
+│   ├── DISASTER-RECOVERY.md Backup, RPO/RTO, Recovery
+│   ├── rechtsrahmen.md      HGB/PublG/GoBD-Mappings
 │   ├── banz-schemata.md     BAnz XML/XBRL Schema-Referenz
 │   ├── rollen-rbac.md       RBAC-Matrix
 │   ├── gobd-architektur.md  GoBD-konforme Architektur
@@ -277,22 +295,29 @@ bundesanzeiger-jahresabschluss/
 ├── infra/
 │   ├── docker-compose.yml   Dev-Stack
 │   ├── docker-compose.prod.yml
-│   └── hetzner-deploy.md    Production-Deployment
-└── scripts/
-    ├── seed-mandanten.sh    Demo-Mandanten für Pilot
-    └── banz-test-fixtures/  XML/XBRL-Test-Submissions
+│   ├── hetzner/             Production-Deployment
+│   ├── nginx/               Reverse-Proxy-Konfiguration
+│   └── scripts/
+├── .github/workflows/       ci.yml + restore-test.yml
+└── run-local.sh             Postgres + S3-Mock + Test-P12 + Backend, migriert + seedet
 ```
+
+> Korrigiert am 2027-01-01: es gibt **kein** Root-`scripts/` und **kein** Modul
+> `banz/` (das E-Bilanz-Modul heißt `ebilanz/`).
 
 ## Sofortiger Start (M1 Sprint 0)
 
 1. ✅ Repository + Charter (dieses Dokument)
-2. ⏭ Prisma-Schema (Mandant, User, Bilanz, GuV, Anhang, Abschluss, Submission, AuditLog)
-3. ⏭ NestJS-Bootstrap + Auth-Modul (JWT + RBAC + TOTP)
-4. ⏭ Next.js-Bootstrap mit Login + Mandant-Switcher
-5. ⏭ Bilanz-Eingabeformular (Posten → Bilanzposition → Summenvalidierung)
-6. ⏭ GuV-Eingabeformular (Kosten-/Erlösarten → Gesamtkostenverfahren)
-7. ⏭ PDF-Generierung (vereinfachte Kleinstkapitalgesellschaft-Variante)
-8. ⏭ Audit-Trail (alle Schreiboperationen)
+2. ✅ Prisma-Schema (Mandant, User, Bilanz, GuV, Anhang, Abschluss, Submission, AuditLog) — 28 Tabellen
+3. ✅ NestJS-Bootstrap + Auth-Modul (JWT + RBAC + TOTP)
+4. ✅ Next.js-Bootstrap mit Login + Mandant-Switcher
+5. ✅ Bilanz-Eingabeformular (Posten → Bilanzposition → Summenvalidierung)
+6. ✅ GuV-Eingabeformular (Kosten-/Erlösarten → Gesamtkostenverfahren)
+7. ✅ PDF-Generierung (vereinfachte Kleinstkapitalgesellschaft-Variante)
+8. ✅ Audit-Trail (alle Schreiboperationen)
+
+> Die Haken der Punkte 2–8 waren in der Erstfassung **unbelegt**. Sie sind heute
+> durch den Verifikationsstand oben und durch `docs/GOBD-AUDIT-REPORT.md` gedeckt.
 
 ## Verwandtes Projekt
 
@@ -303,6 +328,6 @@ damit ein gemeinsamer Mandanten-Login + Migrationen-Vergleich möglich bleibt.
 
 ---
 
-**Status**: Backend e2e-grün (138/138), Frontend baut + 10/10 E2E, kein Deployment · **Lizenz**: proprietär · **Sprache**: Deutsch (UI + PDF + Audit)
+**Status**: Backend 988/992 grün (4 übersprungen, 0 Fehlschläge), Frontend baut + 80/80 E2E, kein Deployment · **Lizenz**: proprietär · **Sprache**: Deutsch (UI + PDF + Audit)
 
-> Vor dem 2026-09-28 trug dieses README durchgehend grüne Häkchen und Git-Tags, für die es weder einen ausführbaren Testlauf noch ein Repository gab. Siehe [Verifikationsstand](#verifikationsstand-stand-2026-09-29) und [`REPARATUR-REPORT.md`](./REPARATUR-REPORT.md).
+> Vor dem 2026-09-28 trug dieses README durchgehend grüne Häkchen und Git-Tags, für die es weder einen ausführbaren Testlauf noch ein Repository gab. Siehe [Verifikationsstand](#verifikationsstand-stand-2027-01-01) und [`REPARATUR-REPORT.md`](./REPARATUR-REPORT.md).

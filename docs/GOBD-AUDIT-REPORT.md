@@ -10006,6 +10006,61 @@ expliziter `now`.
 | Negativprobe 2 — Identitätsprüfung gebrochen | 2 rot — „erkennt eine falsche Identität", „erkennt eine Abweichung auch ohne SAN" |
 | `npm run typecheck` / `npx eslint src --max-warnings 0` | 0 Fehler / 0 Warnungen |
 
+### Nachtrag 2027-01-01 (Nachtrag 100): Die README nannte fünf Pakete, die es nicht gibt
+
+**Der Anlass.** Die Aktualisierung des README-Verifikationsstands (Nachtrag 99)
+zog den Tech-Stack nach — nicht als Textkorrektur, sondern durch Abgleich mit
+`package.json` und dem Quellbaum.
+
+**Die Messung.** Fünf Zeilen der Tech-Stack-Tabelle nannten Technologien, die im
+Projekt **nicht eingebunden** sind:
+
+| README-Angabe | Gemessener Stand |
+|---|---|
+| `Tailwind CSS + shadcn/ui` | Tailwind CSS 3.4.15 ✓; **shadcn/ui nicht eingebunden** — es gibt keine `components/ui`-Primitives (`button.tsx`, `card.tsx`, `dialog.tsx` existieren nicht) |
+| `xmlbuilder2 + libxmljs2` | `xmlbuilder2@3.1.1` und `fast-xml-parser@4.5.7` ✓; **libxmljs2 nicht in `dependencies`** |
+| `node-forge + bcrypt + argon2id` | `node-forge@1.3.1` und `bcrypt@5.1.1` ✓; **argon2id nicht eingebunden** (kein Treffer im Quellbaum) |
+| `BullMQ + Redis` — „BAnz-Submission-Retry, E-Mail-Versand" | **kein BullMQ**, **keine Queue**. `ioredis`/`keyv`/`@keyv/redis` sind ausschließlich Cache-Backend (`RedisCacheProvider`) und API-Key-Throttler |
+| `Nodemailer + SMTP` — „BAnz-Bestätigungen an Mandanten" | **nicht implementiert** — kein `nodemailer`, kein SMTP-Code, kein Mailversand im ganzen Backend |
+
+**Die Behauptung, die daraus folgt.** Die E-Mail-Zeile war keine Ungenauigkeit,
+sondern ein **Versprechen**: die Anwendung soll die BAnz-Bestätigung an den
+Mandanten senden. Tatsächlich wird **keine** E-Mail versendet, und die
+Empfangsbestätigung des Portals wird **nicht** als Beleg erfasst. Das ist
+bereits als offener Punkt 3 der Verfahrensdokumentation und als K-18 der IKS
+geführt — die README hat es an anderer Stelle als fertig dargestellt.
+
+**Zwei weitere Übertreibungen derselben Art.**
+
+- „Multi-Mandanten via Row-Level-Security + Mandant-Schema": In den 12
+  Migrationen steht **kein** `ROW LEVEL SECURITY` und **kein** `CREATE POLICY`.
+  Es gibt **eine** gemeinsame Datenbank mit einem `mandantId`-Feld in 9
+  Modellen; die Trennung wird in der Anwendung durchgesetzt
+  (`common/utils/mandant-zugriff.ts`, `mandant-rolle.ts`, `kanzlei-rolle.ts`).
+  Die gleiche Behauptung stand im Abschnitt „Mandantenfähigkeit".
+- „Veröffentlichungskanäle (alle 3 unterstützt)": Die Kanäle sind unterstützt,
+  aber die **Einreichung** beim Bundesanzeiger erfolgt **manuell** durch die
+  Kanzlei (eBilanz-Online bzw. DATEV) — der Verlag bietet keine
+  XML/XBRL-Submission-API. Das stand nur im Roadmap-Abschnitt, nicht bei den
+  Kanälen selbst.
+
+**Merksatz:** Ein README, das eine Architektur beschreibt, ist eine Behauptung
+über den Code. Geprüft wird sie gegen `package.json` und den Quellbaum — nicht
+gegen den Wunschbild-Text derselben Datei. Fünf Zeilen dieses Tech-Stack
+hatten den Wunschbild-Stand vom Projektanfang bewahrt, obwohl die
+Entsprechung nie eingebunden wurde.
+
+#### Verifikation (Nachtrag 100)
+
+| Prüfung | Ergebnis |
+|---|---|
+| Abgleich Tech-Stack ↔ `backend/package.json` | 5 von 14 Zeilen falsch — alle 5 belegt korrigiert |
+| `grep -rn "ROW LEVEL SECURITY\|CREATE POLICY" backend/prisma/migrations` | 0 Treffer |
+| `grep -rln "bullmq\|nodemailer\|argon2" backend/src frontend/src` | 0 Treffer |
+| Modelle mit `mandantId`-Feld (`grep -cE "^\s+mandantId\s+"`) | 9 |
+| `npx playwright test` | **80/80** (frisch gefahren, 6,2 min) |
+| `npx vitest run` | **988/992** (4 übersprungen, 0 Fehlschläge) |
+
 
 ---
 

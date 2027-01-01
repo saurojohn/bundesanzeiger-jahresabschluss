@@ -32,7 +32,7 @@ im **Bundesanzeiger** zu veröffentlichen — papierlos, GoBD-konform und ohne D
 |---|---|---|
 | Backend baut und startet | ✅ | `npm run typecheck` 0 Fehler (**über den Gesamtbaum**: `src` + `e2e` + `prisma/seed.ts` + Tools), `npm run lint` 0 Meldungen, `Nest application successfully started` |
 | Datenbank-Schema ist erzeugbar | ✅ | `prisma migrate deploy` auf frischer DB: **28 Tabellen, 119 Indizes**, 0 Drift (12 Migrationen) |
-| Backend-E2E-Suite | ✅ | **992 Tests in 132 Spec-Dateien** (62 e2e + 70 Unit) — **988 grün, 4 übersprungen, 0 Fehlschläge**. Gemessen am 2027-01-01 am Stand von Nachtrag 101 (Abhängigkeits-Updates + reihenfolgeunabhängige Specs). Jede Messung, jeder Defekt und jede Negativprobe steht in [`docs/GOBD-AUDIT-REPORT.md`](docs/GOBD-AUDIT-REPORT.md) (**101 Nachtrag-Kapitel**, nummeriert bis 100) |
+| Backend-E2E-Suite | ✅ | **992 Tests in 132 Spec-Dateien** (62 e2e + 70 Unit) — **988 grün, 4 übersprungen, 0 Fehlschläge**. Gemessen am 2027-01-01 am Stand von Nachtrag 103 (Abhängigkeits-Updates, reihenfolgeunabhängige Specs) — **988/992 auch bei erzwungener Dateireihenfolge** (`--sequence.shuffle.files --sequence.seed=3`). Jede Messung, jeder Defekt und jede Negativprobe steht in [`docs/GOBD-AUDIT-REPORT.md`](docs/GOBD-AUDIT-REPORT.md) (**105 Nachtrag-Kapitel**, nummeriert bis 104) |
 | **Frontend** baut | ✅ | `npm run build` erfolgreich, **16 Seiten** (`src/app/**/page.tsx`) |
 | **Frontend-E2E** | ✅ | **80 / 80 Playwright-Tests grün** in **24 Spec-Dateien** gegen den Production-Build (`frontend/playwright.config.ts`, `frontend/e2e/*.spec.ts`) — deckt u. a. alle Fachseiten mit dem mandantenstärksten Datenbestand, die vollständigen Schreibpfade sowie Randzustände (Netzwerkausfall, abgelaufene Sitzung, gesperrte Datensätze) ab |
 | **Frontend-Lint** | ✅ **läuft jetzt** (Nachtrag 101) — `npm run lint` (ESLint 9.39.5, Flat-Config `eslint.config.mjs`) meldet **0 Fehler** und 10 Warnungen, und der Schritt ist Teil der CI. Vorher gab es **keine** ESLint-Konfiguration, `next lint` fragte interaktiv und endete mit Exit 1, und die CI hatte keinen Lint-Schritt — ein Gate, das nicht laufen kann, ist kein Gate. Die 10 verbleibenden `react-hooks/exhaustive-deps`-Warnungen sind benannt (offener Punkt) |
@@ -300,7 +300,7 @@ bundesanzeiger-jahresabschluss/
 │   ├── e2e/                 Playwright-Tests (24 Spec-Dateien)
 │   └── Dockerfile
 ├── docs/
-│   ├── GOBD-AUDIT-REPORT.md vollständiger Prüfbericht (100 Nachtrag-Kapitel)
+│   ├── GOBD-AUDIT-REPORT.md vollständiger Prüfbericht (105 Nachtrag-Kapitel)
 │   ├── IKS-Beschreibung.md  Kontrollmatrix (K-1 … K-46)
 │   ├── VERFAHRENSDOKUMENTATION.md  das Verfahren
 │   ├── DISASTER-RECOVERY.md Backup, RPO/RTO, Recovery

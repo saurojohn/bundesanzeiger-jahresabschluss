@@ -249,6 +249,17 @@ jobs:
         working-directory: frontend
         run: npx tsc --noEmit
 
+      # BEFUND 2027-01-01 (Nachtrag 101): Der Frontend-Job hatte **keinen**
+      # Lint-Schritt, und `npm run lint` war auch nicht lauffähig — es gab
+      # keine ESLint-Konfiguration, `next lint` (der deprecatete Befehl)
+      # fragte interaktiv nach, und der Befehl endete mit Exit 1. Ein Gate,
+      # das nicht laufen kann, ist kein Gate. Seitdem liegt eine Flat-Config
+      # (eslint.config.mjs) im Frontend, `npm run lint` ruft die ESLint-CLI
+      # auf und der Schritt ist Teil der Pipeline.
+      - name: Frontend Lint
+        working-directory: frontend
+        run: npm run lint
+
       - name: Frontend Build
         working-directory: frontend
         run: npm run build

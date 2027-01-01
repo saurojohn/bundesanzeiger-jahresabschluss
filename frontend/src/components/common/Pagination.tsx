@@ -26,7 +26,6 @@ export function Pagination({
   hasMore,
   nextCursor,
   total,
-  loadedCount,
   onLoadMore,
   loading,
   labels,

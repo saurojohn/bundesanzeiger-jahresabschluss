@@ -24,11 +24,9 @@ export function ServiceWorkerRegistrar() {
     void navigator.serviceWorker
       .register('/sw.js', { scope: '/' })
       .then((reg) => {
-        // eslint-disable-next-line no-console
         console.info('[SW] registriert mit Scope:', reg.scope);
       })
       .catch((err) => {
-        // eslint-disable-next-line no-console
         console.error('[SW] Registrierung fehlgeschlagen:', err);
       });
   }, []);

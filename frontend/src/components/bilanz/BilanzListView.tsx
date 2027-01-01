@@ -55,7 +55,7 @@ export function BilanzListView() {
   const [creatingNew, setCreatingNew] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [datevImportOpen, setDatevImportOpen] = useState(false);
-  const [datevImportJahr, setDatevImportJahr] = useState<number>(new Date().getFullYear() - 1);
+  const [datevImportJahr] = useState<number>(new Date().getFullYear() - 1);
 
   useEffect(() => {
     void loadList();

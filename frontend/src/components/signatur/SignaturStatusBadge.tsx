@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { apiFetch, getAccessToken, getActiveMandantId } from '@/lib/api';
+import { apiFetch, getAccessToken } from '@/lib/api';
 
 /**
  * Badge: Ist dieses Dokument signiert — und entspricht der aktuelle Stand

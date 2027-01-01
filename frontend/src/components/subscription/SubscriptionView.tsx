@@ -174,17 +174,14 @@ export function SubscriptionView() {
           // ("Cannot POST /api/api/subscription/…"). Betroffen war genau
           // der Mock-Pfad — also der Dev-/Pilot-Betrieb, in dem der
           // Provider ohne STRIPE_SECRET_KEY auf 'mock' steht.
-          const activateRes = await apiFetch(
-            `/subscription/${kanzleiId}/mock-activate`,
-            {
-              method: 'POST',
-              headers: {
-                'Content-Type': 'application/json',
-                ...(token ? { Authorization: `Bearer ${token}` } : {}),
-              },
-              body: JSON.stringify({ tier, mockSession }),
+          await apiFetch(`/subscription/${kanzleiId}/mock-activate`, {
+            method: 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              ...(token ? { Authorization: `Bearer ${token}` } : {}),
             },
-          );
+            body: JSON.stringify({ tier, mockSession }),
+          });
           setInfo(t('subscription.mockActivated'));
           await reloadSubscription();
         } else {
@@ -207,7 +204,7 @@ export function SubscriptionView() {
     setActionLoading(true);
     try {
       const token = getAccessToken();
-      const res = await apiFetch(`/subscription/${kanzleiId}/cancel`, {
+      await apiFetch(`/subscription/${kanzleiId}/cancel`, {
         method: 'POST',
         headers: {
           ...(token ? { Authorization: `Bearer ${token}` } : {}),

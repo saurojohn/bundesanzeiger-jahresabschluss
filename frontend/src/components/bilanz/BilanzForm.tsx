@@ -6,15 +6,6 @@ import { apiFetch, getAccessToken, getActiveMandantId } from '@/lib/api';
 import { ExportActions } from '@/components/exports/ExportActions';
 import { BetragInput } from '@/components/common/BetragInput';
 
-type HgbPosition = {
-  id: string;
-  parentId?: string;
-  bezeichnung: string;
-  kontonummerPrefix: string;
-  seite?: 'AKTIVA' | 'PASSIVA';
-  gruppe?: string; // "A" | "B" | "C" | ...
-};
-
 type HgbSchemaPosition = {
   id: string;
   kontonummer: string;
@@ -74,7 +65,6 @@ export function BilanzForm({
   onSaved: () => void;
 }) {
   const t = useTranslations();
-  const [schema, setSchema] = useState<HgbSchema | null>(null);
   /**
    * Status des geladenen Satzes. Das Backend laesst Positionsaenderungen
    * ausschliesslich im DRAFT zu (`BilanzService.update`), sonst HTTP 400
@@ -115,7 +105,6 @@ export function BilanzForm({
       const schemaData = await apiFetch<HgbSchema>('/bilanz/schema', {
         accessToken: token,
       });
-      setSchema(schemaData);
 
       if (bilanzId) {
         const data = await apiFetch<Bilanz>(`/bilanz/${bilanzId}`, {

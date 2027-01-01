@@ -1,4 +1,3 @@
-import { redirect } from 'next/navigation';
 import { AppHeader } from '@/components/layout/AppHeader';
 import { ServiceWorkerRegistrar } from '@/components/system/ServiceWorkerRegistrar';
 

@@ -395,7 +395,6 @@ function UploadStep({
 
 function ParsePreviewStep({
   preview,
-  fileName,
   onBack,
   onNext,
 }: {

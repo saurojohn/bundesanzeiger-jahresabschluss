@@ -301,6 +301,7 @@ bundesanzeiger-jahresabschluss/
 │   └── Dockerfile
 ├── docs/
 │   ├── GOBD-AUDIT-REPORT.md vollständiger Prüfbericht (105 Nachtrag-Kapitel)
+│   ├── HANDOFF-CHATGPT.md   Übergabe-Schnellreferenz (Stand, offene Punkte, Arbeitsregeln)
 │   ├── IKS-Beschreibung.md  Kontrollmatrix (K-1 … K-46)
 │   ├── VERFAHRENSDOKUMENTATION.md  das Verfahren
 │   ├── DISASTER-RECOVERY.md Backup, RPO/RTO, Recovery

@@ -145,23 +145,29 @@ npx playwright test             # 80/80 in 24 Spec-Dateien (Frontend muss laufen
 2. **PDF direkt (Hinterlegung)** — Bei Kleinstkapitalgesellschaften gemäß § 326 HGB
 3. **E-Bilanz / TAXONOMIE** — Elektronischer Bundesanzeiger für Konzernabschluss (§ 11 PublG)
 
+> **Die Einreichung beim Bundesanzeiger erfolgt manuell durch die Kanzlei** (eBilanz-Online
+> bzw. DATEV) — der Verlag bietet für Jahresabschlüsse **keine** XML/XBRL-Submission-API. Die
+> Anwendung erzeugt die Dateien und belegt die Einreichung mit der Bestellnummer; die
+> Empfangsbestätigung des Portals wird **nicht** erfasst (offener Punkt 3 der
+> Verfahrensdokumentation).
+
 ## Tech-Stack (übernommen aus de-invoice, wo sinnvoll)
 
 | Schicht | Technologie | Begründung |
 |---|---|---|
 | Frontend | **Next.js 15 (App Router) + TypeScript** | Server Components, i18n out-of-the-box |
-| UI | **Tailwind CSS + shadcn/ui** | German accounting forms sind dichte Formulare → Komponenten wichtig |
+| UI | **Tailwind CSS 3.4** + eigene Formularkomponenten | German accounting forms sind dichte Formulare → Komponenten wichtig. **shadcn/ui ist nicht eingebunden** (es gibt keine `components/ui`-Primitives) |
 | i18n | **next-intl** (de-DE primär) | UI 100% Deutsch, PDF-Texte Deutsch |
 | Backend | **NestJS 11 + TypeScript** | Module pro Domäne (Bilanz, GuV, Anhang, BAnz) |
 | ORM | **Prisma 5** | Single source of truth, Migrationen versioniert |
-| DB | **PostgreSQL 16** | Multi-Mandanten via Row-Level-Security + Mandant-Schema |
+| DB | **PostgreSQL 16** | Eine gemeinsame Datenbank, Trennung über ein `mandantId`-Feld (9 Modelle). **Kein Row-Level-Security und kein Mandanten-Schema** — die Trennung wird in der Anwendung durchgesetzt (`mandant-zugriff.ts`, `mandant-rolle.ts`, `kanzlei-rolle.ts`) |
 | PDF | **PDFKit + @signpdf** | GoBD-konforme PDFs mit qualifizierter Signatur |
-| XML/XBRL | **xmlbuilder2 + libxmljs2** | Validierung gegen BAnz-Schemas |
+| XML/XBRL | **xmlbuilder2 + fast-xml-parser** | Erzeugung und Prüfung der E-Bilanz-XBRL. **libxmljs2 ist nicht eingebunden** |
 | Auth | **JWT + RBAC + TOTP (otplib)** | Steuerberater/WP/GF Rollen |
-| Crypto | **node-forge + bcrypt + argon2id** | Mandantenisolation |
-| Queue | **BullMQ + Redis** | BAnz-Submission-Retry, E-Mail-Versand |
+| Crypto | **node-forge + bcrypt** | Zertifikats-/ASN.1-Verarbeitung und Passwort-Hashing. **argon2id ist nicht eingebunden** |
+| Queue | **keine** | Es läuft **kein** BullMQ und **keine** Redis-Queue. Redis ist nur als Cache-Backend vorhanden (Memory- oder Redis-Provider via KeyV + ioredis) und im API-Key-Throttler. Die BAnz-Einreichung und ein E-Mail-Versand laufen **ohne** Queue |
 | Storage | **S3-kompatibel (Hetzner S3 / MinIO)** | GoBD-konformes Archiv mit WORM |
-| E-Mail | **Nodemailer + SMTP** | BAnz-Bestätigungen an Mandanten |
+| E-Mail | **nicht implementiert** | Es wird **keine** E-Mail versendet — es gibt weder Nodemailer noch SMTP-Code. Die Portalbestätigung des Bundesanzeigers wird deshalb **nicht** als Beleg erfasst (offener Punkt 3 der Verfahrensdokumentation, K-18) |
 | Tests | **Vitest (unit) + Playwright (e2e)** | Realbrowser-Tests gegen UI |
 | Deploy | **Docker + Hetzner VPS** (1-Server-Pilot) → später Cloud-Migration | Single-VM im Pilot, dann Skalierung |
 
@@ -170,7 +176,7 @@ npx playwright test             # 80/80 in 24 Spec-Dateien (Frontend muss laufen
 - **Mandant** = 1 GmbH (oder GmbH & Co. KG)
 - **Kanzlei** = 1..n Mandanten unter einem Kanzlei-Admin
 - **Rollen** (RBAC): `GF | Steuerberater | Wirtschaftsprüfer | Kanzlei-Admin | System-Admin`
-- **Mandantentrennung**: Row-Level-Security auf Mandant-ID, alle Queries gehen durch Mandant-Filter
+- **Mandantentrennung**: eine gemeinsame Datenbank, Trennung über `mandantId` **in der Anwendung** (kein Row-Level-Security auf Datenbankebene) — die Zugriffsprüfung liegt in `common/utils/mandant-zugriff.ts`
 - **White-Label** (Phase 4): Logo, Farben, Domain pro Kanzlei
 
 ## Compliance-Drehscheibe

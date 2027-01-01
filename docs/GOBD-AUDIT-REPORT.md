@@ -10061,6 +10061,144 @@ Entsprechung nie eingebunden wurde.
 | `npx playwright test` | **80/80** (frisch gefahren, 6,2 min) |
 | `npx vitest run` | **988/992** (4 übersprungen, 0 Fehlschläge) |
 
+### Nachtrag 2027-01-01 (Nachtrag 101): Die offenen Sicherheitsabhängigkeiten sind weg — und zwei Specs hingen an der Reihenfolge
+
+**Der Auftrag.** „Aktualisiere die offenen Sicherheitsabhängigkeiten und verifiziere
+jede Änderung mit Tests und grüner CI."
+
+**Die Baseline (gemessen vor der Änderung).**
+
+| Projekt | Findings | critical | high | moderate | low |
+|---|---|---|---|---|---|
+| Backend | 38 | 10 | 9 | 19 | 0 |
+| Frontend | 15 | 2 | 3 | 8 | 2 |
+
+**Das Ergebnis.** Backend **0**, Frontend **0**. `npm audit` meldet in beiden
+Projekten `found 0 vulnerabilities`.
+
+#### Die Ersetzungen — und warum jede nicht-trivial war
+
+| Paket | vorher | nachher | Was daran nicht-trivial war |
+|---|---|---|---|
+| `node-forge` | 1.4.0 | **1.7.0** | 43 Advisories. Mehrere treffen **unseren** Pfad: „PKCS#12 MAC forgery and constant-key PBE via zero iteration count" (wir parsen P12 in `p12.service.ts` über `forge.pkcs12.pkcs12FromAsn1`), „X.509 basicConstraints bypass in verifyCertificateChain()", „ASN.1 OID arcs not validated as decimal numbers" (`timestamp-token.parser.ts`), „ASN.1 resource exhaustion via BIT STRING decoding" (DoS). Der Signaturpfad war die am stärksten betroffene Stelle des Projekts. |
+| `bcrypt` | 5.1.1 | **6.0.0** | bcrypt 6 ersetzt `@mapbox/node-pre-gyp` durch `node-gyp-build` — damit verschwindet die komplette `tar`-Kette (critical) und `@mapbox/node-pre-gyp` (high). **Kompatibilitätsprobe:** ein mit bcrypt 5.1.1 erzeugter Hash (`$2b$10$…`) wurde mit bcrypt 6.0.0 verifiziert → **true**; ein falsches Passwort → false. Altsysteme bleiben einlogbar. |
+| `crypto-js` | 3.3.0 (kritisch) | **4.2.0** (nicht betroffen) | Die Kette lief über `@signpdf/placeholder-plain` → `@signpdf/placeholder-pdfkit010` → `pdfkit@0.10.0` → `crypto-js@3.3.0`. Ein Upgrade von `@signpdf` auf 4.x löst das **nicht** — 4.1.0 pinnt pdfkit weiterhin auf `~0.10.0`. Lösung: `overrides: { "pdfkit": "$pdfkit" }`; das verschachtelte pdfkit 0.10.0 entfällt. **Erreichbarkeit vorher gemessen:** `crypto-js` wird im alten pdfkit nur für den MD5 der PDF-Dateikennung, die Entropie der Dateikennung und die PDF-Verschlüsselung benutzt — die Verschlüsselung ist ohne gesetztes PDF-Passwort gar nicht erreichbar, und wir setzen keines. |
+| `@nestjs/platform-express` | 11.2.6 | **11.2.16** | Zieht `multer` 2.4.0 → **2.5.0** (DoS über einen hängenden `fileFilter`). |
+| `axios` | 1.20.0 | **1.23.0** | Wird im Webhook-Versand und im TSA-Client benutzt (ausgehende HTTP-Aufrufe). |
+| `xmlbuilder2` | 3.1.1 | **5.1.5** | Nimmt `js-yaml@3.14.1` mit (Prototyp-Pollution in `merge`, quadratische Komplexität). Der YAML-Pfad wurde von uns nie benutzt (wir erzeugen XML) — die Bibliothek lädt den Reader aber trotzdem. |
+| `fast-xml-parser` | 4.5.7 | **5.12.2** | „Quadratic-time (ReDoS-class) denial of service in XMLValidator attribute scanner, **default options**" — wir benutzen `XMLValidator` mit Default-Optionen. |
+| `uuid` | 10.0.0 | **11.1.1** | „Missing buffer bounds check in v3/v5/v6 when buf is provided" — wir nutzen nur `v4` ohne Puffer, die Versionsgrenze war also nicht ausgenutzt. |
+| `vitest` | 2.1.9 | **4.1.12** | **Zwei Majors.** Nimmt `vite`, `tinypool`, `esbuild` und `@vitest/mocker` mit. |
+| `@vitest/ui` | 2.1.x | **4.1.12** | Der Advisory-Range endet bei 3.2.5; 4.1.12 ist nicht betroffen. Wichtig: `@vitest/ui@5.1.2` verlangt **vitest 5.1.2** — die Audit-Empfehlung („vitest 4.1.12 + @vitest/ui 5.1.2") ist **nicht auflösbar**; nur 4.1.12 + 4.1.12 passen zueinander. |
+| `next` (Frontend) | 15.5.27 | **15.5.31** | Ohne Major-Sprung (`isSemVerMajor: false`). |
+| `postcss` (Frontend) | 8.4.49 | **8.5.35** | Behebt vier Advisories. Die von `next` **gepinnte** Kopie 8.4.31 wäre geblieben → `overrides: { "postcss": "8.5.35" }` zieht alle Instanzen auf dieselbe Version. Damit ist auch der `next`-Fund (moderate) erledigt, denn er war ausschließlich `via: postcss`. |
+| `eslint` (Frontend) | 9.15.0 | **9.39.5** | Schließt die letzten beiden Findings (low). |
+| `@nestjs/cli` | 11.0.24 | **12.1.0** | Zieht `glob`/`minimatch` mit. Die verbliebenen Findings (minimatch 11.0.10) sind per `overrides` auf **11.0.33** gezogen. |
+
+#### Der Frontend-Lint war nie ein Gate
+
+**Befund.** Im Frontend gab es **keine** ESLint-Konfiguration. `npm run lint`
+lief `next lint` auf — dieser Befehl ist deprecated, **fragte interaktiv nach**
+und endete mit **Exit 1**. Die CI hatte **keinen** Lint-Schritt. Ein Gate, das
+nicht laufen kann, ist kein Gate.
+
+**Umsetzung.** Flat-Config `eslint.config.mjs` (`next/core-web-vitals` +
+`next/typescript`), das Skript `lint` ruft jetzt die ESLint-CLI statt des
+interaktiven `next lint`, und die CI hat einen Lint-Schritt bekommen.
+
+**Dabei gefunden und entfernt:** 10 ungenutzte Variablen/Importe. Zwei davon
+waren nicht harmlos und wurden deshalb zuerst **gelesen**:
+
+- `BilanzForm.tsx` hatte einen ungenutzten `schema`-State (toter State — das
+  geladene `schemaData` wird direkt benutzt; der Zod-Schema-State wird nirgends
+  gelesen).
+- `SubscriptionView.tsx` hatte zwei ungenutzte Responses. `apiFetch` wirft bei
+  `!response.ok` — die Fehlerbehandlung lief also, die Antwort wurde nur nicht
+  ausgewertet.
+
+**Bewusst nicht behoben:** 10 `react-hooks/exhaustive-deps`-Warnungen. Ihre
+Behebung (die Loader in `useCallback` kapseln und in die Abhängigkeiten
+aufnehmen) ist eine verhaltenskritische Refaktorisierung in sieben Dateien und
+braucht einen eigenen, verifizierten Strang. Sie stehen als offener Punkt.
+
+#### Zwei Specs hingen an der Dateireihenfolge
+
+**Der Befund.** Nach dem Wechsel auf vitest 4 lief die Suite **rot**: 5
+Fehlschläge in zwei Dateien. Die Ursache war nicht vitest, sondern ein
+**Reihenfolge-Problem**, das vitest 4 sichtbar machte: die Reihenfolge der
+Spec-Dateien ist nicht stabil, und die e2e-Specs teilen sich **eine**
+Datenbank (`globalSetup` setzt sie nur zu **Laufbeginn** zurück).
+
+**Mechanismus 1 — die PDF-Spec.** `pdf.e2e.spec.ts` prüft den **Entwurf**-Pfad
+(`istEntwurf`, Dateiname mit `entwurf-`) und nahm dafür blind die erste Bilanz
+aus der Liste — die **Seed-Bilanz**. Der WP-Pfad setzt den Bilanz-Status
+(`wp.repository.ts` → `setBilanzStatus`), und `wp.e2e.spec.ts` arbeitet auf
+genau dieser Bilanz. **Gemessen:** nach `npx vitest run e2e/wp.e2e.spec.ts`
+allein steht die Seed-Bilanz auf `APPROVED` statt `DRAFT`.
+
+**Mechanismus 2 — die API-Spec.** `api.e2e.spec.ts` nahm `mandanten[0]` als
+Kanzlei. Der Admin ist `SYSTEM_ADMIN`; die Mandantenliste ist auf **eine**
+Kanzlei beschränkt (die im Kommentar dokumentierte Pilot-Annahme). Welche das
+ist, entschied bisher `kanzlei.findFirst()` **ohne `ORDER BY`** — also die
+physische Reihenfolge der Tabelle (Befund Nachtrag 102). **Gemessen** lag in
+der Liste der Mandant „Atomicitaet-Mandant …" aus dem Unit-Spec
+`konsolidierung-atomicitaet.spec.ts`, der zu einem **PILOT**-Test-Kanzlei
+gehört. Die Mandanten sind nach Firmenname sortiert, „Atomicitaet-Mandant …"
+steht vor „Demo GmbH" — `mandanten[0]` war also der Mandant eines **PILOT**-
+Kanzleis, und die API-Key-Anlage antwortete **402** statt 201.
+
+**Die Regel, die daraus folgt:** Eine Spec, die einen bestimmten Zustand
+braucht, muss ihn **selbst herstellen**. Sonst hängt ihr Ergebnis an der
+Reihenfolge — und an der Reihenfolge hängt, ob die Suite grün ist.
+
+**Umsetzung.** Die PDF-Spec setzt die Bilanz in ihrem `beforeAll` ausdrücklich
+auf `DRAFT`; die API-Spec wählt den Mandanten „Demo GmbH" statt `mandanten[0]`.
+
+**Negativproben (beide aus dem richtigen Grund).** Die Reihenfolge wurde über
+`--sequence.shuffle.files --sequence.seed=3` erzwungen (Seed 3 legt die
+mutierende Spec vor die geprüfte).
+
+| Probe | Vorzustand | Ergebnis |
+|---|---|---|
+| PDF-Spec, **alter Code** | WP-Spec lief vorher → Seed-Bilanz `APPROVED` | **2 rot** — „die Seed-Bilanz ist ein Entwurf: expected false to be true" und der Dateiname ohne `entwurf-` (identisch zu den Fehlern im Gesamtlauf) |
+| PDF-Spec, **neuer Code** | dieselbe Reihenfolge | **22/22 grün** |
+| API-Spec, **alter Code** | Atomicitaet-Spec lief vorher → Mandant eines PILOT-Kanzleis | **12 rot** (402 statt 201) |
+| API-Spec, **neuer Code** | dieselbe Reihenfolge | **20/20 grün** |
+
+**Merksatz:** Ein grüner Testlauf beweist nicht, dass die Tests unabhängig
+voneinander sind. Zwei „grüne" Specs, die einander den Zustand wegnehmen,
+sind ein Latenzzünder — sie fallen an dem Tag um, an dem sich die
+Dateireihenfolge ändert. Ein Major-Upgrade des Testwerkzeugs hat das hier
+aufgedeckt, nicht verursacht.
+
+**Merksatz 2:** Ein Audit zählt Pakete, nicht Erreichbarkeit. Zwei der
+kritischsten Findings (crypto-js, js-yaml) lagen in Pfaden, die die
+Anwendung nie ausführt — der Fehler wäre gewesen, sie pauschal als „nicht
+betroffen" abzutun. Sie sind stattdessen **beseitigt**, und die Beseitigung
+wurde gemessen.
+
+**Merksatz 3:** Ein erzwungener Peer-Override (`overrides`) ist ein Eingriff
+in eine Fremdbibliothek, die deren Autor nicht geprüft hat. Er ist nur
+vertretbar, wenn der eigene Testbestand den betroffenen Pfad wirklich
+abdeckt — hier: 54 Signatur-Tests, davon 20, die ein PDF erzeugen, signieren
+und kryptografisch prüfen.
+
+#### Verifikation (Nachtrag 101)
+
+| Prüfung | Ergebnis |
+|---|---|
+| `npm audit` (Backend, vorher → nachher) | 38 → **0** (critical 10 → 0, high 9 → 0) |
+| `npm audit` (Frontend, vorher → nachher) | 15 → **0** (critical 2 → 0, high 3 → 0) |
+| `npx vitest run` | **988/992** (132 Dateien, 4 übersprungen, 0 Fehlschläge) — unter **vitest 4.1.12** (Zwei-Major-Migration) |
+| `npx vitest run --sequence.shuffle.files --sequence.seed=3` | **988/992** — die Suite ist jetzt reihenfolgeunabhängig |
+| Signaturpfad (`npx vitest run src/modules/signatur`) | **54/54** |
+| E-Bilanz (`npx vitest run src/modules/ebilanz`) | **49/49** (xmlbuilder2 5.1.5, fast-xml-parser 5.12.2) |
+| bcrypt-Kompatibilität | Hash aus bcrypt 5.1.1 wird von 6.0.0 verifiziert: **true**; falsches Passwort: false |
+| `npm run typecheck` / `npx eslint src --max-warnings 0` (Backend) | 0 / 0 |
+| `npx tsc --noEmit` / `npm run lint` (Frontend) | 0 / 0 (10 Warnungen) |
+| `npm run build` (Backend) / `npm run build` (Frontend) | 0 / 0 |
+| `npx playwright test` | **80/80** (24 Spec-Dateien) |
+
 
 ---
 

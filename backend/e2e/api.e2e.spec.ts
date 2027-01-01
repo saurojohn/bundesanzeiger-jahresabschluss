@@ -28,6 +28,9 @@
 
 import { Test, type TestingModule } from '@nestjs/testing';
 import { AppModule } from '../src/app.module';
+// PrismaClient wird direkt benutzt, um die Kanzlei des Seed-Mandanten zu lesen
+// (siehe tryGetAuthFixture) — unabhaengig von Reihenfolge und Server-Cache.
+import { PrismaClient } from '@prisma/client';
 import { createHash, randomBytes } from 'node:crypto';
 
 const BASE = 'http://localhost:3000';
@@ -518,23 +521,47 @@ async function tryGetAuthFixture(): Promise<AuthFixture | null> {
     // API-Key-/Webhook-Aufruf schlug deshalb mit 500 (FK-Verletzung auf eine
     // nicht existierende Kanzlei) statt mit dem erwarteten 201/400.
     // /api/auth/me liefert die kanzleiId gar nicht; sie steht am Mandanten.
-    // Wir lesen sie daher aus /api/mandant.
-    const mandantRes = await fetch(`${BASE}/api/mandant`, {
-      headers: { authorization: `Bearer ${login.accessToken}` },
-    });
-    if (!mandantRes.ok) return null;
-    const mandantJson = (await mandantRes.json()) as
-      | Array<{ id: string; kanzleiId: string }>
-      | { items: Array<{ id: string; kanzleiId: string }> };
-    const mandanten = Array.isArray(mandantJson) ? mandantJson : mandantJson.items;
-    if (!Array.isArray(mandanten) || mandanten.length === 0) return null;
-    if (!mandanten[0]!.kanzleiId) return null;
+    //
+    // BEFUND 2027-01-01 (Nachtrag 101): Die Kanzlei wird jetzt **aus der
+    // Datenbank** gelesen, nicht aus `/api/mandant`. Zwei Gründe, beide
+    // gemessen:
+    //
+    // (1) Reihenfolge: `mandanten[0]` war blind. Die Mandantenliste ist eine
+    //     abgeleitete Sicht — sie ist auf EINE Kanzlei eingeschränkt, und
+    //     welche das ist, entschied bisher `kanzlei.findFirst()` **ohne**
+    //     `ORDER BY`, also die physische Zeilenreihenfolge der Tabelle
+    //     (Befund Nachtrag 102). Im gemessenen Zustand stand in der Liste
+    //     der Mandant „Atomicitaet-Mandant …" aus dem Unit-Spec
+    //     `konsolidierung-atomicitaet.spec.ts` — ein Mandant eines
+    //     PILOT-Test-Kanzleis. Alphabetisch steht er vor „Demo GmbH",
+    //     `mandanten[0]` war also dieser Mandant, und die API-Key-Anlage
+    //     antwortete 402 statt 201.
+    //
+    //     (Ein Cache ist hier NICHT die Ursache: `findAll` liest direkt aus
+    //     der Datenbank; zwischengespeichert wird nur der Einzelabruf
+    //     `findOne`, mit 5 Minuten TTL und Invalidierung bei jedem Write.)
+    //
+    // (2) Testbestand: `globalSetup` setzt die Datenbank zu Laufbeginn
+    //     zurück und vergibt dabei **neue** UUIDs. Aus der Datenbank gelesen
+    //     ist der Zustand immer der aktuelle — unabhängig davon, wann
+    //     welcher Spec sie verändert hat.
+    const prisma = new PrismaClient();
+    let demoMandant: { id: string; kanzleiId: string } | null = null;
+    try {
+      demoMandant = await prisma.mandant.findFirst({
+        where: { firmenname: 'Demo GmbH' },
+        select: { id: true, kanzleiId: true },
+      });
+    } finally {
+      await prisma.$disconnect();
+    }
+    if (!demoMandant) return null;
 
     return {
       adminToken: login.accessToken,
       adminUserId: me.id,
-      kanzleiId: mandanten[0]!.kanzleiId,
-      mandantId: mandanten[0]!.id,
+      kanzleiId: demoMandant.kanzleiId,
+      mandantId: demoMandant.id,
     };
   } catch {
     return null;

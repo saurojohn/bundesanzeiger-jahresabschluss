@@ -33,6 +33,9 @@ import { AppModule } from '../src/app.module';
 // Vitest ist `module.parent` leer, dadurch scheiterte die ganze Datei schon
 // beim Import mit ENOENT — unabhaengig von den eigentlichen Tests.
 import pdfParse from 'pdf-parse/lib/pdf-parse.js';
+// PrismaClient wird direkt benutzt, um den Vorzustand der Seed-Bilanz
+// explizit zu setzen (siehe beforeAll) — die Specs teilen sich eine DB.
+import { PrismaClient } from '@prisma/client';
 
 const BASE = 'http://localhost:3000';
 
@@ -158,6 +161,30 @@ describe('PDF E2E (Sprint 1.x — WORM Storage)', () => {
 
     const listBeispiel = await fetchBilanzList(steuerberaterToken, beispielMandantId, 2025);
     beispielBilanzId = listBeispiel[0]?.id ?? '';
+
+    // BEFUND 2027-01-01 (Nachtrag 101): Diese Spec prüft den **Entwurf**-Pfad
+    // (DRAFT → kein Object-Lock, Dateiname mit "entwurf-"). Sie nahm dafür
+    // blind die erste Bilanz aus der Liste — und die ist die Seed-Bilanz, die
+    // eine andere Spec verändert. Der WP-Pfad setzt den Bilanz-Status
+    // (`wp.repository.ts` -> `setBilanzStatus`), und `wp.e2e.spec.ts`
+    // arbeitet auf genau dieser Bilanz. Je nach Dateireihenfolge war sie
+    // beim PDF-Lauf APPROVED statt DRAFT — der Lauf war dann rot mit
+    // "die Seed-Bilanz ist ein Entwurf: expected false to be true".
+    //
+    // Die Suite teilt eine Datenbank (`globalSetup` setzt sie nur zu
+    // Laufbeginn zurück). Eine Spec, die einen bestimmten Zustand braucht,
+    // muss ihn selbst herstellen — sonst hängt ihr Ergebnis an der
+    // Reihenfolge. Genau das wird hier getan: die Bilanz wird ausdrücklich
+    // auf DRAFT gesetzt.
+    const prisma = new PrismaClient();
+    try {
+      await prisma.bilanz.update({
+        where: { id: demoBilanzId },
+        data: { status: 'DRAFT' },
+      });
+    } finally {
+      await prisma.$disconnect();
+    }
   });
 
   async function login(email: string, password: string): Promise<LoginResponse> {

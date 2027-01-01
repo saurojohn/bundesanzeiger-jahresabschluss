@@ -9904,6 +9904,108 @@ kennt.
 | Negativprobe e2e (alter Code) | 1 rot — `expected 201 to be 400` |
 | Gegenprobe 1 % / 60 % | 1010 / 1600 EUR (Konzern-Bilanz `B.IV.`) |
 
+### Nachtrag 2027-01-01 (Nachtrag 99): Ein Test prüfte gegen die Wanduhr — und wurde am 2027-01-01 rot
+
+**Der Anlass.** Beim Aktualisieren des README-Verifikationsstands (Auftrag:
+„README-Verifikationsstand aktualisieren") lief die Backend-Suite **rot**:
+7 Fehlschläge in `src/modules/signatur/utils/pdf-signature-verify.spec.ts`.
+Die im Nachtrag 98 dokumentierten Zahlen (988/992) waren einen Tag alt.
+
+**Die Messung (vor dem Fix).**
+
+```
+ Test Files  1 failed | 130 passed | 1 skipped (132)
+      Tests  7 failed | 981 passed | 4 skipped (992)
+```
+
+Alle sieben Fehlschläge trugen **dieselbe** Ursache in der Meldung:
+
+```
+expected 'Zertifikat am 2027-01-01T00:00:00.000…' to match /CA/
+Received: "Zertifikat am 2027-01-01T00:00:00.000Z abgelaufen"
+```
+
+**Die Ursache.** Die Fixture `base` in der Spec trug ein **festes
+Gültigkeitsfenster**:
+
+```ts
+notBefore: '2026-01-01T00:00:00.000Z',
+notAfter:  '2027-01-01T00:00:00.000Z',
+```
+
+`assessCertificateTrust` prüft gegen `options.now ?? new Date()`
+(`pdf-signature-verify.ts:490`) — im Betrieb also die echte Uhrzeit, **richtig
+so**. Neun Aufrufe in diesem `describe`-Block übergaben **kein** `now` und
+prüften damit gegen den Kalender. Am 2027-01-01 um 00:00 Uhr war das
+Fixture-Zertifikat abgelaufen, und alle Auswertungen antworteten einheitlich
+mit „abgelaufen".
+
+**Der Nebenbefund, der wichtiger ist.** Zwei dieser Tests waren nicht nur
+rot, sondern **inhaltsleer geworden**:
+
+- „erkennt eine falsche Identität"
+- „erkennt eine Abweichung auch ohne SAN"
+
+Sie erwarten `trusted === false`. Abgelaufen heißt fail-closed `false` — sie
+wären also auch dann grün geblieben, wenn der Identitätsabgleich **kaputt**
+gewesen wäre. Ein fail-closed-System macht Negativproben stillschweigend
+wirkungslos: gemessen wird nicht mehr der Gegenstand, sondern die Sperre.
+(Dasselbe Muster wie in Nachtrag 34: „Drei verschiedene Gründe, warum eine
+grüne Negativprobe lügt".)
+
+**Die Regel.** Jede Auswertung in diesem Block bekommt einen **expliziten**
+`now` innerhalb des Gültigkeitsfensters (`NOW = 2026-06-01`). Der Test
+„bewertet das echte Test-Zertifikat als nicht vertrauenswürdig" leitet `now`
+aus dem Zertifikat selbst ab (`new Date(cert.notBefore)`) — damit wird er
+nicht an einem Ablaufdatum des Test-P12 rot.
+
+**Negativproben (beide aus dem richtigen Grund).**
+
+1. **Zeitbezug wieder entfernt** (den `now` aus der SAN-Prüfung
+   herausgenommen, also der alte Zustand): 1 Test rot — `Zertifikats-
+   Vertrauensbewertung > erkennt die Identität über die SAN-E-Mail`. Damit ist
+   belegt, dass die 7 roten Tests **an der Uhrzeit** hingen und nicht an einer
+   Verhaltensänderung im Produkt.
+2. **Identitätsprüfung im Produktcode gebrochen**
+   (`if (false && !viaSan && !haystack.includes(...))`): 2 Tests rot — „erkennt
+   eine falsche Identität" und „erkennt eine Abweichung auch ohne SAN".
+   **Vor dem Fix wären diese beiden Tests grün geblieben**, weil das
+   abgelaufene Zertifikat sie fail-closed bestanden hätte. Der Fix macht sie
+   erst zu wirksamen Negativproben.
+
+**Gegenprobe.** `npx vitest run src/modules/signatur/utils/pdf-signature-verify.spec.ts`
+→ 20/20 grün; Gesamtsuite → 988/992, 0 Fehlschläge.
+
+**Was der Befund über die CI sagt.** Der Lauf vom 2026-12-31 war grün, weil
+er **einen Tag vor dem Ablaufdatum** lief. Die CI hätte den 2027-01-01 **auch**
+rot gemeldet: das Test-P12 wird in der CI frisch erzeugt
+(`scripts-gen-test-p12.ts`, Gültigkeit relativ zu `Date.now()`), die
+Spec-Fixture aber nicht. Ein Test, der die Uhrzeit mitbenutzt, ist eine
+**Zeitbombe** — er fällt an einem Kalendertag um, ohne dass sich am Produkt
+geändert hat. Das ist dieselbe Familie wie der abgelaufene CRL-Artfakt
+(Nachtrag: CRL-Wächter) — dort wurde der Wächter eingebaut, hier war die
+Ursache die Fixture selbst.
+
+**Merksatz:** Ein fail-closed-System macht eine Negativprobe stillschweigend
+wirkungslos, sobald ein *anderer* fail-closed-Pfad greift. Deshalb muss jede
+Negativprobe **zwei** Dinge getrennt belegen: dass der Fehlerfall eintritt
+**und** dass er aus dem richtigen Grund eintritt.
+
+**Merksatz 2:** Ein Test, der die Wanduhr mitbenutzt, ist eine Zeitbombe. In
+einer Fixture mit festem Gültigkeitsfenster gehört zu **jeder** Auswertung ein
+expliziter `now`.
+
+#### Verifikation (Nachtrag 99)
+
+| Prüfung | Ergebnis |
+|---|---|
+| `npx vitest run` (vor dem Fix) | **981/992** — 7 rot, alle mit „Zertifikat … abgelaufen" |
+| `npx vitest run src/modules/signatur/utils/pdf-signature-verify.spec.ts` (nach dem Fix) | **20/20** grün |
+| `npx vitest run` (nach dem Fix) | **988/992** (132 Dateien, 4 übersprungen, **0 Fehlschläge**) |
+| Negativprobe 1 — `now` entfernt (alter Zustand) | 1 rot — „erkennt die Identität über die SAN-E-Mail" |
+| Negativprobe 2 — Identitätsprüfung gebrochen | 2 rot — „erkennt eine falsche Identität", „erkennt eine Abweichung auch ohne SAN" |
+| `npm run typecheck` / `npx eslint src --max-warnings 0` | 0 Fehler / 0 Warnungen |
+
 
 ---
 

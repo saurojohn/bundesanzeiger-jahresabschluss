@@ -119,6 +119,20 @@ describe('Kryptografische Integrität', () => {
 
 // -----------------------------------------------------------------------------
 describe('Zertifikats-Vertrauensbewertung', () => {
+  // BEFUND 2027-01-01 (Nachtrag 99): Die Fixture `base` hatte ein festes
+  // Gültigkeitsfenster (2026-01-01 .. 2027-01-01), und die Auswertung prüft
+  // gegen `options.now ?? new Date()`. Ab dem 2027-01-01 war das Zertifikat
+  // abgelaufen — 7 Tests wurden rot, und zwei weitere ("erkennt eine falsche
+  // Identität", "erkennt eine Abweichung auch ohne SAN") blieben nur deshalb
+  // grün, weil das abgelaufene Zertifikat fail-closed greift: Sie prüften
+  // ihren eigentlichen Gegenstand nicht mehr.
+  //
+  // Die Regel: **jede** Auswertung in diesem Block bekommt einen expliziten
+  // `now` innerhalb des Gültigkeitsfensters. Ein Test, der die Uhrzeit
+  // mitbenutzt, ist eine Zeitbombe — er fällt an einem Kalendertag um, ohne
+  // dass sich am Produktcode etwas geändert hat.
+  const NOW = new Date('2026-06-01T00:00:00Z');
+
   const base: CertificateInfo = {
     subject: 'CN=Steuerberater Müller, O=Kanzlei Muster GmbH, C=DE',
     issuer: 'CN=Bundesamt für Steuerberatung, O=BfSt, C=DE',
@@ -136,7 +150,7 @@ describe('Zertifikats-Vertrauensbewertung', () => {
   it('akzeptiert ein gültiges, vertrauenswürdiges Zertifikat', () => {
     const t = assessCertificateTrust(base, {
       trustedIssuers: ['Bundesamt für Steuerberatung'],
-      now: new Date('2026-06-01T00:00:00Z'),
+      now: NOW,
     });
     expect(t.trusted).toBe(true);
     expect(t.certificateExpired).toBe(false);
@@ -170,7 +184,10 @@ describe('Zertifikats-Vertrauensbewertung', () => {
   });
 
   it('weist ein CA-Zertifikat als Signaturzertifikat ab', () => {
-    const t = assessCertificateTrust({ ...base, isCa: true }, { trustedIssuers: ['Bundesamt'] });
+    const t = assessCertificateTrust(
+      { ...base, isCa: true },
+      { trustedIssuers: ['Bundesamt'], now: NOW },
+    );
     expect(t.trusted).toBe(false);
     expect(t.reason).toMatch(/CA/);
   });
@@ -178,7 +195,7 @@ describe('Zertifikats-Vertrauensbewertung', () => {
   it('weist ein selbstsigniertes Zertifikat ab (Default: fail-closed)', () => {
     const t = assessCertificateTrust(
       { ...base, issuer: base.subject, selfSigned: true },
-      { trustedIssuers: ['Muster GmbH'] },
+      { trustedIssuers: ['Muster GmbH'], now: NOW },
     );
     expect(t.trusted).toBe(false);
     expect(t.reason).toMatch(/selbstsigniert/i);
@@ -187,19 +204,22 @@ describe('Zertifikats-Vertrauensbewertung', () => {
   it('lässt selbstsignierte Zertifikate nur auf ausdrückliche Freigabe zu', () => {
     const t = assessCertificateTrust(
       { ...base, issuer: base.subject, selfSigned: true },
-      { allowSelfSigned: true },
+      { allowSelfSigned: true, now: NOW },
     );
     expect(t.trusted).toBe(true);
   });
 
   it('erkennt keinen Aussteller, wenn keine Vertrauensliste hinterlegt ist', () => {
-    const t = assessCertificateTrust(base, {});
+    const t = assessCertificateTrust(base, { now: NOW });
     expect(t.trusted).toBe(false);
     expect(t.reason).toMatch(/keine Liste/i);
   });
 
   it('erkennt einen Aussteller, der nicht auf der Liste steht', () => {
-    const t = assessCertificateTrust(base, { trustedIssuers: ['Andere Stelle'] });
+    const t = assessCertificateTrust(base, {
+      trustedIssuers: ['Andere Stelle'],
+      now: NOW,
+    });
     expect(t.trusted).toBe(false);
     expect(t.reason).toMatch(/Vertrauensliste/);
   });
@@ -208,6 +228,7 @@ describe('Zertifikats-Vertrauensbewertung', () => {
     const ok = assessCertificateTrust(base, {
       expectedSignerEmail: 'mueller@kanzlei-muster.test',
       trustedIssuers: ['Bundesamt'],
+      now: NOW,
     });
     expect(ok.trusted).toBe(true);
   });
@@ -216,6 +237,7 @@ describe('Zertifikats-Vertrauensbewertung', () => {
     const wrong = assessCertificateTrust(base, {
       expectedSignerEmail: 'jemand.anders@example.de',
       trustedIssuers: ['Bundesamt'],
+      now: NOW,
     });
     expect(wrong.trusted).toBe(false);
   });
@@ -225,7 +247,7 @@ describe('Zertifikats-Vertrauensbewertung', () => {
     // werden — sonst findet der Abgleich deutsche Namen nicht.
     const ohneSan = assessCertificateTrust(
       { ...base, emails: [] },
-      { expectedSignerEmail: 'mueller', trustedIssuers: ['Bundesamt'] },
+      { expectedSignerEmail: 'mueller', trustedIssuers: ['Bundesamt'], now: NOW },
     );
     expect(ohneSan.trusted).toBe(true);
   });
@@ -233,14 +255,19 @@ describe('Zertifikats-Vertrauensbewertung', () => {
   it('erkennt eine Abweichung auch ohne SAN', () => {
     const falsch = assessCertificateTrust(
       { ...base, emails: [] },
-      { expectedSignerEmail: 'schmidt', trustedIssuers: ['Bundesamt'] },
+      { expectedSignerEmail: 'schmidt', trustedIssuers: ['Bundesamt'], now: NOW },
     );
     expect(falsch.trusted).toBe(false);
   });
 
   it('bewertet das echte Test-Zertifikat als nicht vertrauenswürdig', () => {
     const cert = verifyPdfSignature(signedPdf).certificate!;
-    const t = assessCertificateTrust(cert, { trustedIssuers: [] });
+    // `now` aus dem Zertifikat selbst, damit der Test nicht an einem
+    // Ablaufdatum des Test-P12 rot wird.
+    const t = assessCertificateTrust(cert, {
+      trustedIssuers: [],
+      now: new Date(cert.notBefore),
+    });
     expect(t.trusted).toBe(false);
     expect(t.selfSigned).toBe(true);
     // Der Integritätsnachweis bleibt davon unberührt

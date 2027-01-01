@@ -10190,7 +10190,7 @@ und kryptografisch prüfen.
 | `npm audit` (Backend, vorher → nachher) | 38 → **0** (critical 10 → 0, high 9 → 0) |
 | `npm audit` (Frontend, vorher → nachher) | 15 → **0** (critical 2 → 0, high 3 → 0) |
 | `npx vitest run` | **988/992** (132 Dateien, 4 übersprungen, 0 Fehlschläge) — unter **vitest 4.1.12** (Zwei-Major-Migration) |
-| `npx vitest run --sequence.shuffle.files --sequence.seed=3` | **988/992** — die Suite ist jetzt reihenfolgeunabhängig |
+| `npx vitest run --sequence.shuffle.files --sequence.seed=3` | **988/992** — aber erst **nach** Nachtrag 103: der erste Lauf war **987/992** (1 Fehlschlag in `pdf.e2e.spec.ts`), weil die Spec auch den WORM-Zustand herstellen musste |
 | Signaturpfad (`npx vitest run src/modules/signatur`) | **54/54** |
 | E-Bilanz (`npx vitest run src/modules/ebilanz`) | **49/49** (xmlbuilder2 5.1.5, fast-xml-parser 5.12.2) |
 | bcrypt-Kompatibilität | Hash aus bcrypt 5.1.1 wird von 6.0.0 verifiziert: **true**; falsches Passwort: false |
@@ -10199,45 +10199,89 @@ und kryptografisch prüfen.
 | `npm run build` (Backend) / `npm run build` (Frontend) | 0 / 0 |
 | `npx playwright test` | **80/80** (24 Spec-Dateien) |
 
+### Nachtrag 2027-01-01 (Nachtrag 102): „npm audit 0" ist kein Beweis — das Lockfile war nicht reproduzierbar
 
----
+**Der Auftrag war erfüllt, die CI trotzdem rot.** Nach dem Push von Nachtrag 101
+sagte `npm audit` in beiden Projekten `found 0 vulnerabilities`, der lokale
+Testlauf war grün (988/992), der Playwright-Lauf war grün (80/80) — und der
+GitHub-Lauf brach im Frontend-Job **im Installationsschritt** ab:
 
-## 9. Externe Audit-Empfehlung
-
-Vor externem GoBD-Audit bitte folgende Vorbereitungen treffen:
-
-```bash
-# 1. WORM-Audit ausführen
-bash backend/scripts/audit-worm-retention.sh production
-
-# 2. Audit-Hash-Chain verifizieren
-curl -H "Authorization: Bearer $WP_TOKEN" \
-  "https://banz.example.com/api/audit/integrity?kanzleiId=<id>&from=2026-01-01&to=2026-12-31" \
-  | jq .
-
-# 3. E-Bilanz-XBRL-Export testen
-# siehe backend/src/modules/ebilanz/
-
-# 4. DATEV-Export testen
-# siehe backend/src/modules/datev/
-
-# 5. qeS-Signatur testen
-# siehe backend/src/modules/signatur/
-
-# 6. DR-Plan vorzeigen
-cat docs/DISASTER-RECOVERY.md
+```
+npm error code EUSAGE
+npm error `npm ci` can only install packages when your package.json and
+npm error package-lock.json or npm-shrinkwrap.json are in sync.
+npm error Missing: @swc/helpers@0.5.24 from lock file
 ```
 
----
+**Die Ursache.** `next-intl@4.14.8` zieht `@swc/core@1.16.13`, und dessen
+Peer-Abhängigkeit lautet `@swc/helpers >= 0.5.17`. `next@15.5.31` pinnt
+`@swc/helpers` dagegen **exakt** auf `0.5.15`. Der Peer ist damit nicht
+erfüllbar — npm muss eine **zweite** Kopie einhängen.
 
-## 10. Referenzen
+Und hier liegt der eigentliche Befund: **die beiden npm-Versionen lösen das
+unterschiedlich.** Die CI läuft auf Node 22 (npm 10.x), lokal läuft npm 11.
+npm 10 hängt die zweite Kopie ein, npm 11 nicht — dieselbe `package.json`
+erzeugt damit **zwei verschiedene Lockfiles**.
 
-- BMF-Schreiben vom 28.11.2019 (GoBD 2019)
-- § 146 AO + § 147 AO + § 257 HGB
-- HGB §§ 325-326 (Bundesanzeiger-Pflicht)
-- § 5b EStG (E-Bilanz-Pflicht)
-- PublG § 11 (Konzernabschluss-Pflicht)
-- IDW PS 880 (Wirtschaftsprüfung)
-- IDW RS FAIT 3 (IT-gestützte Abschlussprüfung)
-- ISO 22301 (Business Continuity)
-- DSGVO Art. 5, 25, 32
+**Gemessen (nachgestellt, ohne CI):**
+
+| Probe | Ergebnis |
+|---|---|
+| `npm@10 ci` mit dem eingecheckten Lockfile | **Exit 1** — dieselbe Meldung wie in der CI |
+| `npm@10 install --package-lock-only` | legt `node_modules/next-intl/node_modules/@swc/helpers@0.5.24` an → `npm@10 ci` danach: **Exit 0** |
+| `npm@11 install --package-lock-only` auf diesem Lockfile | **entfernt den Eintrag wieder** → `npm@11 ci` wäre wieder rot |
+| `npm@10 ci` und `npm@11 ci` mit dem eingecheckten Lockfile | **Exit 1** bzw. **Exit 0** — zwei Versionen, zwei Ergebnisse |
+
+**Die Lösung ist nicht das Lockfile, sondern die Wurzel — und nicht jede
+Lösung an der Wurzel ist brauchbar.** Der Peer
+(`@swc/helpers >= 0.5.17`) muss erfüllt sein, ohne dass `next` seine **exakt
+gepinnte** `0.5.15` verliert: `next` lädt `@swc/helpers/esm/…` zur Laufzeit,
+und eine andere Version verändert sein Laufzeitverhalten.
+
+**Zwei Varianten wurden gemessen — eine davon war ein Rückschritt:**
+
+| Variante | Lockfile | `npm ci` (npm 10 / npm 11) | `next` bekommt | Standalone-Build |
+|---|---|---|---|---|
+| **Override** `"@swc/helpers": "0.5.24"` | identisch bei npm 10/11 | 0 / 0 | **0.5.24** (statt der Pin 0.5.15) | **kaputt** — der Server startet nicht (`Cannot find module …/@swc/helpers/esm/_interop_require_default.js`) |
+| **Direkte Abhängigkeit** `"@swc/helpers": "0.5.24"` | identisch bei npm 10/11 | 0 / 0 | **0.5.15** (nested, unverändert) | läuft (HTTP 200) |
+
+Die Override-Variante löst den Peer an der Wurzel auf, **reißt aber `next`
+mit**: das erzeugte Standalone-Paket enthält die `@swc/helpers`-Dateien nur
+partiell (`_` und `cjs`, ohne `esm/`) — der Server startet nicht. Die
+gewählte Lösung ist deshalb die **direkte Abhängigkeit**: Sie erfüllt den
+Peer mit `@swc/helpers@0.5.24` an der Wurzel, `next` bekommt seine
+gepinnte `0.5.15` darunter (`next/node_modules/@swc/helpers`) — das
+Laufzeitverhalten von `next` bleibt **unverändert**.
+
+**Nachweis nach dem Fix:**
+
+| Prüfung | Ergebnis |
+|---|---|
+| `npm@10 install --package-lock-only` vs. `npm@11 install --package-lock-only` | **identisches Lockfile** (`diff` leer) |
+| `npm install` (npm 11) im Repo | Lockfile bleibt **unverändert** (kein Driften) |
+| `npm@10 ci` (CI-Version) | **Exit 0** — 405 Pakete |
+| `npm@11 ci` (Lokal-Version) | **Exit 0** — 405 Pakete |
+| `npm audit` (Frontend) | **0 Findings** |
+| `npm run build` + Standalone-Server | **startet, HTTP 200** |
+| `next` auflöste `@swc/helpers` | **0.5.15** (die gepinnte Version — Laufzeit unverändert) |
+
+**Merksatz:** `npm audit` ist eine Aussage über **bekannte Schwachstellen**,
+nicht über die **Reproduzierbarkeit** der Installation. Der Nachweis für eine
+reproduzierbare Installation ist `npm ci` in der npm-Version, die die CI
+benutzt — nicht `npm install` auf dem Rechner des Entwicklers. Ein lokaler
+Baum kann gültig und die CI trotzdem rot sein.
+
+**Merksatz:** Ein Peer-Konflikt, den nur *eine* npm-Version auflöst, ist ein
+Latenzzünder für jede andere npm-Version. Man löst ihn an der Wurzel (eine
+Version, die alle Anforderungen erfüllt), nicht durch die Lockfile-Version,
+die gerade zufällig lokal erzeugt wurde.
+
+**Merksatz:** „Der Peer ist erfüllt" ist nicht „die Anwendung läuft". Der
+Override, der den Konflikt auflöste, ließ den Standalone-Server **nicht
+starten** — gemessen, nicht vermutet. Jede Lösung an der Wurzel muss sich
+auch im **Deployment-Artefakt** bewähren, nicht nur in `npm ci`.
+
+**Merksatz:** Ein grüner lokaler Lauf und ein grünes `npm audit` sind zwei
+Aussagen über zwei verschiedene Dinge. Der Auftrag hieß „mit grüner CI
+verifizieren" — die CI ist das einzige dieser drei Nachweise, das den
+Installationsschritt überhaupt ausführt.

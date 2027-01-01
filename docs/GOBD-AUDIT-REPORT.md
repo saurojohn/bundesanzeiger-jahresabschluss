@@ -10285,3 +10285,102 @@ auch im **Deployment-Artefakt** bewähren, nicht nur in `npm ci`.
 Aussagen über zwei verschiedene Dinge. Der Auftrag hieß „mit grüner CI
 verifizieren" — die CI ist das einzige dieser drei Nachweise, das den
 Installationsschritt überhaupt ausführt.
+
+### Nachtrag 2027-01-01 (Nachtrag 103): Eine Spec muss den **ganzen** Zustand herstellen, nicht nur den Status
+
+**Der Restbefund aus Nachtrag 101.** Nachtrag 101 hatte zwei Specs
+reihenfolgeunabhängig gemacht. Die Behauptung dort war, die Suite sei jetzt
+reihenfolgeunabhängig — **gemessen war das falsch**: Der erzwungene Lauf
+(`--sequence.shuffle.files --sequence.seed=3`) endete mit
+`1 failed | 987 passed | 4 skipped`.
+
+**Die Fehlstelle.** Die PDF-Spec prüft den Entwurf-Pfad (DRAFT → kein
+Object-Lock, Dateiname mit `entwurf-`). Nachtrag 101 ließ sie den **Status**
+selbst setzen (`status = 'DRAFT'`) — aber nicht den **Archivzustand**.
+
+**Der Mechanismus, gemessen.** Die Reihenfolge mit Seed 3 (Positionen aus
+`npx vitest list … --sequence.shuffle.files --sequence.seed=3`):
+
+| Position | Spec | Wirkung |
+|---|---|---|
+| 1 | `wp.e2e.spec.ts` | setzt die Seed-Bilanz auf `APPROVED` (`wp.repository.ts` → `setBilanzStatus`) |
+| 11 | `signatur.e2e.spec.ts` | signiert **dieselbe** Seed-Bilanz und legt dabei — die Bilanz stand nicht auf DRAFT — ein **Beweis-PDF** an (`BILANZ_PDF`) |
+| 31 | `pdf.e2e.spec.ts` | setzt den Status auf DRAFT, erzeugt den Entwurf (`BILANZ_PDF_ENTWURF`) |
+
+Der Download liefert **bewusst zuerst das Beweisobjekt** und erst dann den
+Entwurf (`pdf.service.ts` → `downloadForEntity`: erst `BILANZ_PDF`, dann
+`BILANZ_PDF_ENTWURF` — ein archiviertes Beweisobjekt ist die maßgebliche
+Fassung). Der Download-Test prüfte also die **ältere Beweisfassung**; der
+Dateiname lautete `bilanz-demo-gmbh-2025.pdf` statt `entwurf-…`.
+
+**Der Produktpfad war richtig.** Ein Entwurf ist ein Arbeitsstand, ein
+Beweisobjekt ist ein unwiderrufliches Archiv mit zehnjähriger Aufbewahrung.
+Wer beides für dieselbe Bilanz hat, bekommt das Beweisobjekt. Der **Test**
+hat den Zustand nicht hergestellt, den er prüft.
+
+**Die Umsetzung.** Die PDF-Spec löscht in ihrem `beforeAll` zusätzlich die
+Beweis-PDFs ihrer Bilanz (`wormObject.deleteMany({ entityId, entityType:
+'BILANZ_PDF' })`). Die **signierten** Objekte (`BILANZ_PDF_SIGNED`) bleiben
+unangetastet — andere Specs prüfen genau darauf.
+
+**Negativprobe (beide aus dem richtigen Grund):**
+
+| Probe | Ergebnis |
+|---|---|
+| PDF-Spec, **alter Code**, Seed 3 | **1 rot** — `content-disposition` ohne `entwurf-` (der Download lieferte das Beweisobjekt) |
+| PDF-Spec, **neuer Code**, Seed 3 | **0 rot** — 988/992 |
+| PDF-Spec, **neuer Code**, Default-Reihenfolge | **0 rot** — 988/992 |
+
+**Merksatz:** „Der Status ist gesetzt" ist nicht „der Zustand ist gesetzt".
+Ein Test, der einen Altbestand voraussetzt, prüft den Bestand, nicht die
+Funktion. Wer einen Zustand prüft, muss **alle** Bestandteile dieses Zustands
+herstellen — hier: den Status *und* die Archivhistorie.
+
+**Merksatz:** „Grün in der Default-Reihenfolge" ist kein Nachweis der
+Unabhängigkeit. Der erzwungene Seed hat die Reststelle gezeigt, die der
+normale Lauf verdeckt hat — und die Aussage „die Suite ist jetzt
+reihenfolgeunabhängig" wäre nach dem ersten grünen Lauf eine Behauptung
+gewesen, keine Messung.
+
+
+---
+
+## 9. Externe Audit-Empfehlung
+
+Vor externem GoBD-Audit bitte folgende Vorbereitungen treffen:
+
+```bash
+# 1. WORM-Audit ausführen
+bash backend/scripts/audit-worm-retention.sh production
+
+# 2. Audit-Hash-Chain verifizieren
+curl -H "Authorization: Bearer $WP_TOKEN" \
+  "https://banz.example.com/api/audit/integrity?kanzleiId=<id>&from=2026-01-01&to=2026-12-31" \
+  | jq .
+
+# 3. E-Bilanz-XBRL-Export testen
+# siehe backend/src/modules/ebilanz/
+
+# 4. DATEV-Export testen
+# siehe backend/src/modules/datev/
+
+# 5. qeS-Signatur testen
+# siehe backend/src/modules/signatur/
+
+# 6. DR-Plan vorzeigen
+cat docs/DISASTER-RECOVERY.md
+```
+
+---
+
+## 10. Referenzen
+
+- BMF-Schreiben vom 28.11.2019 (GoBD 2019)
+- § 146 AO + § 147 AO + § 257 HGB
+- HGB §§ 325-326 (Bundesanzeiger-Pflicht)
+- § 5b EStG (E-Bilanz-Pflicht)
+- PublG § 11 (Konzernabschluss-Pflicht)
+- IDW PS 880 (Wirtschaftsprüfung)
+- IDW RS FAIT 3 (IT-gestützte Abschlussprüfung)
+- ISO 22301 (Business Continuity)
+- DSGVO Art. 5, 25, 32

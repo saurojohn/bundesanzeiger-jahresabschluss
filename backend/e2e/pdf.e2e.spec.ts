@@ -176,11 +176,38 @@ describe('PDF E2E (Sprint 1.x — WORM Storage)', () => {
     // muss ihn selbst herstellen — sonst hängt ihr Ergebnis an der
     // Reihenfolge. Genau das wird hier getan: die Bilanz wird ausdrücklich
     // auf DRAFT gesetzt.
+    //
+    // BEFUND 2027-01-01 (Nachtrag 101, Restbefund): Der Status allein reicht
+    // nicht — auch die **WORM-Historie** muss die Spec selbst herstellen.
+    // **Gemessen** (`--sequence.shuffle.files --sequence.seed=3`): die
+    // `wp.e2e.spec.ts` lief an Position 1, die `signatur.e2e.spec.ts` an
+    // Position 11, diese Spec an Position 31. Die Signatur-Spec signiert
+    // dieselbe Seed-Bilanz und legt dabei — die Bilanz stand da auf APPROVED,
+    // also nicht DRAFT — ein **Beweis-PDF** (`BILANZ_PDF`) an.
+    //
+    // Der Download liefert bewusst **zuerst das Beweisobjekt** und erst dann
+    // den Entwurf (`pdf.service.ts` → `downloadForEntity`: erst `BILANZ_PDF`,
+    // dann `BILANZ_PDF_ENTWURF`; ein archiviertes Beweisobjekt ist die
+    // maßgebliche Fassung). Der Test "der Download liefert den Entwurf"
+    // prüft also die **ältere** Beweisfassung, nicht den gerade erzeugten
+    // Entwurf — und der Dateiname hieß "bilanz-demo-gmbh-2025.pdf" statt
+    // "entwurf-bilanz-…".
+    //
+    // Der Produktpfad ist damit richtig: ein Entwurf ist ein Arbeitsstand,
+    // ein Beweisobjekt ist ein unwiderrufliches Archiv. Die **Spec** muss
+    // den Zustand herstellen, den sie prüft — also: kein Beweisobjekt für
+    // die Bilanz, solange die Spec den Entwurf-Pfad prüft. Gelöscht wird nur
+    // der EntityType `BILANZ_PDF` (das unsignierte Beweis-PDF); die
+    // signierten Objekte (`BILANZ_PDF_SIGNED`) bleiben unangetastet, weil
+    // andere Specs genau darauf prüfen.
     const prisma = new PrismaClient();
     try {
       await prisma.bilanz.update({
         where: { id: demoBilanzId },
         data: { status: 'DRAFT' },
+      });
+      await prisma.wormObject.deleteMany({
+        where: { entityId: demoBilanzId, entityType: 'BILANZ_PDF' },
       });
     } finally {
       await prisma.$disconnect();
